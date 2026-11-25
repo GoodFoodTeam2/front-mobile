@@ -1,0 +1,11 @@
+import { Restaurant } from './types';
+
+// TODO(SCRUM-122): remplacer cette liste locale par une route publique de recherche de restaurants.
+export const MOCK_RESTAURANTS: Restaurant[] = [
+  { id: '01a181e3-dd36-735f-8c45-f1c0669670fe', slug: 'smash-capitole', name: 'Smash Capitole', cityName: 'Toulouse', addressLine1: '9 rue du Taur', description: 'Smash burgers au bœuf français, frites fraîches et milkshakes.', cuisineTypeSlugs: ['burgers', 'street-food'], deliveryFeeCents: 99, minimumOrderCents: 1000, preparationMinutes: 15 },
+  { id: '01a181e3-dd30-7db8-8a61-f34334033828', slug: 'le-comptoir-d-oberkampf', name: "Le Comptoir d'Oberkampf", cityName: 'Paris', addressLine1: '112 rue Oberkampf', description: 'Cuisine du marché, viandes maturées et desserts de grand-mère.', cuisineTypeSlugs: ['française', 'bistrot'], deliveryFeeCents: 299, minimumOrderCents: 1500, preparationMinutes: 25 },
+  { id: '01a181e3-dd33-76e5-9c0e-80e35926d2d9', slug: 'aloha-chartrons', name: 'Aloha Chartrons', cityName: 'Bordeaux', addressLine1: '58 rue Notre-Dame', description: 'Poké bowls frais et options 100 % végétales.', cuisineTypeSlugs: ['poké', 'healthy'], deliveryFeeCents: 149, minimumOrderCents: 1000, preparationMinutes: 15 },
+  { id: '01a181e3-dd34-7e3a-a442-f17bd638462b', slug: 'trattoria-graslin', name: 'Trattoria Graslin', cityName: 'Nantes', addressLine1: '5 rue Racine', description: 'Pâtes fraîches maison et pizzas napolitaines.', cuisineTypeSlugs: ['italienne'], deliveryFeeCents: 199, minimumOrderCents: 1500, preparationMinutes: 25 },
+  { id: '01a181e3-dd38-76c9-8194-63e77e7be4eb', slug: 'sakura-liege', name: 'Sakura Liège', cityName: 'Liège', addressLine1: "Rue Pont d'Avroy 32", description: 'Sushis, makis et ramen préparés à la commande.', cuisineTypeSlugs: ['japonaise', 'sushi'], deliveryFeeCents: 249, minimumOrderCents: 1500, preparationMinutes: 30 },
+  { id: '01a181e3-dd39-729c-9d63-ba0e9832002c', slug: 'green-kitchen-kirchberg', name: 'Green Kitchen Kirchberg', cityName: 'Luxembourg', addressLine1: '41 avenue John F. Kennedy', description: 'Cuisine healthy et végétarienne pour le déjeuner.', cuisineTypeSlugs: ['healthy', 'végétarienne'], deliveryFeeCents: 349, minimumOrderCents: 1800, preparationMinutes: 15 },
+];
