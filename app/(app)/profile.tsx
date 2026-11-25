@@ -31,6 +31,7 @@ export default function ProfileScreen() {
           <ProfileRow label="Adresse e-mail" value={profile?.email} last />
         </View>
         <Text style={styles.readOnly}>Ces informations sont affichées depuis votre compte. La modification du profil n’est pas disponible pour le moment.</Text>
+        <TouchableOpacity accessibilityRole="button" style={styles.orders} onPress={() => router.push('/orders')}><Text style={styles.ordersText}>Mes commandes  ›</Text></TouchableOpacity>
         <TouchableOpacity accessibilityRole="button" style={styles.logout} onPress={logout}><Text style={styles.logoutText}>Se déconnecter</Text></TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
@@ -57,6 +58,8 @@ const styles = StyleSheet.create({
   rowLabel: { color: colors.muted, fontSize: 12, fontWeight: '700' },
   rowValue: { color: colors.text, fontSize: 16, fontWeight: '600', marginTop: 6 },
   readOnly: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 16 },
+  orders: { height: 54, backgroundColor: colors.primary, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginTop: 22 },
+  ordersText: { color: '#fff', fontWeight: '800', fontSize: 15 },
   logout: { height: 54, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginTop: 28 },
   logoutText: { color: colors.danger, fontWeight: '800', fontSize: 15 },
 });

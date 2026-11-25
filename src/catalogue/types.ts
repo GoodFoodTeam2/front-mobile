@@ -3,6 +3,7 @@ export type Restaurant = {
   slug: string;
   name: string;
   cityName: string;
+  countryIsoCode: 'FR' | 'BE' | 'LU';
   addressLine1: string;
   description: string;
   cuisineTypeSlugs: string[];

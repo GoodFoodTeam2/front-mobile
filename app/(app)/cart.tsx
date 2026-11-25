@@ -31,7 +31,7 @@ export default function CartScreen() {
             <SummaryRow label="Total estimé" value={formatPrice(itemsTotalCents + delivery)} strong />
           </View>
           <View style={styles.deliveryInfo}><Text style={styles.deliveryIcon}>⌖</Text><View style={{ flex: 1 }}><Text style={styles.deliveryTitle}>Adresse de livraison</Text><Text style={styles.deliveryText}>Elle sera demandée à l’étape suivante.</Text></View></View>
-          <View style={styles.nextStep}><Text style={styles.nextStepText}>La validation de commande arrive à l’étape suivante.</Text></View>
+          <TouchableOpacity accessibilityRole="button" onPress={() => router.push('/checkout')} style={styles.checkout}><Text style={styles.checkoutText}>Continuer vers la commande  ›</Text></TouchableOpacity>
         </>}
       </ScrollView>
     </SafeAreaView>
@@ -79,6 +79,6 @@ const styles = StyleSheet.create({
   deliveryIcon: { color: colors.primary, fontSize: 23 },
   deliveryTitle: { color: colors.text, fontWeight: '800', fontSize: 13 },
   deliveryText: { color: colors.muted, fontSize: 11, marginTop: 3 },
-  nextStep: { padding: 13, alignItems: 'center' },
-  nextStepText: { color: colors.muted, fontSize: 11 },
+  checkout: { height: 55, borderRadius: 15, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginTop: 16 },
+  checkoutText: { color: '#fff', fontSize: 14, fontWeight: '900' },
 });
