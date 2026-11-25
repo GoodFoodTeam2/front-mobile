@@ -38,7 +38,10 @@ npx expo export --platform android --platform ios
 - Les menus, détails et options de plats sont lus depuis l’API Catalogue.
 - Le panier tente de se synchroniser avec l’API Commande et reste utilisable localement si la requête échoue.
 - Le profil est en lecture seule et utilise les claims du jeton Auth ; aucune route de profil n’existe actuellement dans l’API Auth.
+- Le checkout demande les coordonnées, le téléphone et l’adresse à chaque commande, charge les créneaux depuis Livraison et transmet le choix à Commande avec `requestedAt` à la racine. **Dépendance back :** `CreateOrderDto` dans `order/develop` ne déclare pas encore ce champ ; l’ajouter avant l’intégration bout en bout.
+- Le paiement utilise Stripe PaymentSheet et le `clientSecret` fourni par Commande. Configurer `PAYMENT_PROVIDER=stripe` côté API et une clé publique `pk_test_…` dans `.env`; la clé secrète reste côté serveur.
+- Le suivi lit l’historique des commandes et la frise Livraison depuis les API.
 
 ## Compatibilité JWT à confirmer côté services
 
-Le client envoie les JWT fournis par Auth avec `Authorization: Bearer`. Auth signe actuellement les jetons en HMAC-SHA256, tandis que les services Catalogue et Commande documentent encore une validation RS256. Tant que ces vérificateurs ne sont pas alignés, les opérations protégées du panier peuvent répondre `401`; le client affiche alors le panier local et l’erreur de synchronisation.
+Le client envoie les JWT fournis par Auth avec `Authorization: Bearer`. Auth signe actuellement les jetons en HMAC-SHA256, tandis que les services Catalogue et Commande documentent encore une validation RS256. Tant que ces vérificateurs ne sont pas alignés, les opérations protégées du panier, des commandes et du suivi peuvent répondre `401`; le client affiche l’erreur de synchronisation.
