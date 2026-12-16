@@ -11,7 +11,7 @@ import { parseApiError } from '../../../src/services/apiClient';
 type OrderSummary = { id: string; orderNumber: string; status: string; restaurantName: string; grandTotalCents: number; submittedAt: string };
 type OrderPage = { items: OrderSummary[]; totalPages: number };
 
-const orderStatus: Record<string, string> = { created: 'En attente de paiement', paid: 'Payée', preparing: 'En préparation', completed: 'Terminée', cancelled: 'Annulée' };
+const orderStatus: Record<string, string> = { created: 'En attente de paiement', paid: 'Payée', preparing: 'En préparation', completed: 'Préparation terminée', delivered: 'Livrée', cancelled: 'Annulée' };
 
 export default function OrdersScreen() {
   const { request } = useAuth();
