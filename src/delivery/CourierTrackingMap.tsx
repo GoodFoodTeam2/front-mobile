@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { useAuth } from '../auth/AuthContext';
 import { colors } from '../config/theme';
-import { ApiError, parseApiError } from '../services/apiClient';
-import { useFocusedPolling } from '../services/useFocusedPolling';
 import { trackingMapDocument } from './trackingMapDocument';
 
 type Coordinates = { latitude: number; longitude: number };
 type Position = Coordinates & { recordedAt: string };
-type Tracking = {
+export type CourierTracking = {
   trackingOpen: boolean;
   courierPosition: Position | null;
   address: Partial<Coordinates> & { line1: string; postalCode: string; city: string };
@@ -27,30 +24,12 @@ function coordinates(value: Partial<Coordinates> | null): Coordinates | null {
   return { latitude, longitude };
 }
 
-export function CourierTrackingMap({ deliveryId }: { deliveryId: string }) {
-  const { request } = useAuth();
-  const [tracking, setTracking] = useState<Tracking | null>(null);
-  const [unavailable, setUnavailable] = useState(false);
+export function CourierTrackingMap({ tracking, unavailable }: {
+  tracking: CourierTracking | null;
+  unavailable: boolean;
+}) {
   const [tilesUnavailable, setTilesUnavailable] = useState(false);
   const webview = useRef<InstanceType<typeof TrackingWebView>>(null);
-
-  useFocusedPolling(async (signal) => {
-    try {
-      const path = `/delivery/v1/deliveries/${encodeURIComponent(deliveryId)}/tracking`;
-      const response = await request(path, { signal });
-      if (!response.ok) throw await parseApiError(response);
-      const next = await response.json() as Tracking;
-      if (signal.aborted) return false;
-      setTracking(next);
-      setUnavailable(false);
-      return next.trackingOpen;
-    } catch (reason) {
-      if (signal.aborted) return false;
-      setTracking(null);
-      setUnavailable(true);
-      return !(reason instanceof ApiError && [401, 403, 404].includes(reason.status));
-    }
-  }, 5_000);
 
   const destination = coordinates(tracking?.address ?? null);
   const position = coordinates(tracking?.courierPosition ?? null);
