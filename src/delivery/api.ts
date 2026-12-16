@@ -20,6 +20,7 @@ export type CourierDelivery = {
   scheduledAt: string;
   requestedAt: string | null;
   courierId: string | null;
+  items?: { name: string; quantity: number; choices: { optionLabel: string; label: string }[] }[];
   address: {
     line1: string;
     line2?: string | null;
