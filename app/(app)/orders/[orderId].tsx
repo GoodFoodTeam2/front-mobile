@@ -111,7 +111,7 @@ function OrderDetail({ orderId }: { orderId: string }) {
         <TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace('/orders')} style={styles.back}><Text style={styles.backText}>‹  Retour</Text></TouchableOpacity>
         {loading ? <ActivityIndicator color={colors.primary} style={{ marginTop: 55 }} /> : error && !order ? <View style={styles.card}><Text style={styles.error}>{error}</Text><TouchableOpacity onPress={reload}><Text style={styles.retry}>Réessayer</Text></TouchableOpacity></View> : order ? <>
           <Text style={styles.eyebrow}>{order.orderNumber}</Text>
-          <Text style={styles.title}>{orderStatus[order.status] ?? order.status}</Text>
+          <Text style={styles.title}>{delivery?.status === 'delivered' ? orderStatus.delivered : orderStatus[order.status] ?? order.status}</Text>
           <Text style={styles.subtitle}>{order.restaurantName}</Text>
           {!!error && <Text style={styles.inlineError}>{error}</Text>}
           {delivery ? <View style={styles.card}>
