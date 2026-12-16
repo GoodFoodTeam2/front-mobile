@@ -1,12 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppHeader } from '../../../src/components/AppHeader';
 import { useAuth } from '../../../src/auth/AuthContext';
 import { colors } from '../../../src/config/theme';
 import { formatPrice } from '../../../src/cart/CartContext';
-import { parseApiError } from '../../../src/services/apiClient';
+import { ApiError, parseApiError } from '../../../src/services/apiClient';
+import { useFocusedPolling } from '../../../src/services/useFocusedPolling';
 
 type Order = {
   id: string; orderNumber: string; status: string; restaurantName: string; customer: { firstName: string; lastName: string };
@@ -15,7 +16,7 @@ type Order = {
   itemsTotalCents: number; shippingTotalCents: number; discountTotalCents: number; grandTotalCents: number; submittedAt: string;
 };
 type Delivery = {
-  status: string; requestedAt: string | null; scheduledAt: string; statusHistory: { status: string; at: string; reason?: string }[];
+  status: string; courierAssignedAt: string | null; scheduledAt: string; statusHistory: { status: string; at: string; reason?: string }[];
   address: { line1: string; postalCode: string; city: string };
 };
 
@@ -23,63 +24,83 @@ const deliveryStatus: Record<string, { label: string; detail: string }> = {
   pending_payment: { label: 'En attente de paiement', detail: 'Votre livraison sera planifiée après le paiement.' },
   scheduled: { label: 'Créneau confirmé', detail: 'La livraison est planifiée.' },
   preparing: { label: 'En préparation', detail: 'Le restaurant prépare votre commande.' },
+  ready: { label: 'En attente d’un livreur', detail: 'Le restaurant a préparé votre commande.' },
   in_delivery: { label: 'En livraison', detail: 'Votre commande est en route.' },
   delivered: { label: 'Livrée', detail: 'Bon appétit !' },
   failed: { label: 'Livraison impossible', detail: 'Consultez la raison indiquée ci-dessous.' },
   cancelled: { label: 'Annulée', detail: 'Cette livraison a été annulée.' },
 };
-const orderStatus: Record<string, string> = { created: 'En attente de paiement', paid: 'Payée', preparing: 'En préparation', completed: 'Terminée', cancelled: 'Annulée' };
+const orderStatus: Record<string, string> = { created: 'En attente de paiement', paid: 'Payée', preparing: 'En préparation', completed: 'Préparation terminée', delivered: 'Livrée', cancelled: 'Annulée' };
+const terminalDeliveryStatuses = new Set(['delivered', 'failed', 'cancelled']);
 
 export default function OrderDetailScreen() {
   const { orderId } = useLocalSearchParams<{ orderId: string }>();
+  return <OrderDetail key={orderId} orderId={orderId} />;
+}
+
+function OrderDetail({ orderId }: { orderId: string }) {
   const { request } = useAuth();
   const [order, setOrder] = useState<Order | null>(null);
   const [delivery, setDelivery] = useState<Delivery | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const reload = () => setRetry((previous) => previous + 1);
+  const orderPath = encodeURIComponent(orderId);
 
-  const load = useCallback(async () => {
-    setLoading(true); setError(null);
+  useFocusedPolling(async (signal) => {
     try {
-      const response = await request(`/order/v1/orders/${encodeURIComponent(orderId)}`);
+      const response = await request(`/order/v1/orders/${orderPath}`, { signal });
       if (!response.ok) throw await parseApiError(response);
-      setOrder(await response.json());
-      try {
-        const deliveryResponse = await request(`/delivery/v1/orders/${encodeURIComponent(orderId)}/delivery`);
-        if (deliveryResponse.ok) setDelivery(await deliveryResponse.json());
-        else if (deliveryResponse.status === 404) setDelivery(null);
-        else throw await parseApiError(deliveryResponse);
-      } catch (reason) {
-        if (!(reason instanceof Error && /introuvable/i.test(reason.message))) {
-          setError(reason instanceof Error ? `Suivi indisponible : ${reason.message}` : 'Suivi de livraison indisponible.');
-        }
-      }
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'La commande ne peut pas être chargée.'); }
-    finally { setLoading(false); }
-  }, [orderId, request]);
+      const nextOrder = await response.json() as Order;
+      if (signal.aborted) return false;
+      setOrder(nextOrder);
 
-  useEffect(() => { void load(); }, [load]);
+      const deliveryResponse = await request(`/delivery/v1/orders/${orderPath}/delivery`, { signal });
+      if (!deliveryResponse.ok && deliveryResponse.status !== 404) throw await parseApiError(deliveryResponse);
+      const nextDelivery = deliveryResponse.ok ? await deliveryResponse.json() as Delivery : null;
+      if (signal.aborted) return false;
+      setDelivery(nextDelivery);
+      setError(null);
+      return nextDelivery ? !terminalDeliveryStatuses.has(nextDelivery.status) : nextOrder.status !== 'cancelled';
+    } catch (reason) {
+      if (signal.aborted) return false;
+      const inaccessible = reason instanceof ApiError && [401, 403, 404].includes(reason.status);
+      if (inaccessible) {
+        setOrder(null);
+        setDelivery(null);
+      }
+      setError(reason instanceof Error ? reason.message : 'Le suivi de la commande est indisponible.');
+      return !inaccessible;
+    } finally {
+      if (!signal.aborted) setLoading(false);
+    }
+  }, 5_000, retry);
+
+  const statusLabel = delivery?.status === 'ready' && delivery.courierAssignedAt
+    ? { label: 'Prise en charge', detail: 'Un livreur a réservé votre commande.' }
+    : delivery && deliveryStatus[delivery.status];
 
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
         <AppHeader title="Suivi de commande" />
-        <TouchableOpacity onPress={() => router.back()} style={styles.back}><Text style={styles.backText}>‹  Mes commandes</Text></TouchableOpacity>
-        {loading ? <ActivityIndicator color={colors.primary} style={{ marginTop: 55 }} /> : error && !order ? <View style={styles.card}><Text style={styles.error}>{error}</Text><TouchableOpacity onPress={() => void load()}><Text style={styles.retry}>Réessayer</Text></TouchableOpacity></View> : order ? <>
+        <TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace('/orders')} style={styles.back}><Text style={styles.backText}>‹  Retour</Text></TouchableOpacity>
+        {loading ? <ActivityIndicator color={colors.primary} style={{ marginTop: 55 }} /> : error && !order ? <View style={styles.card}><Text style={styles.error}>{error}</Text><TouchableOpacity onPress={reload}><Text style={styles.retry}>Réessayer</Text></TouchableOpacity></View> : order ? <>
           <Text style={styles.eyebrow}>{order.orderNumber}</Text>
           <Text style={styles.title}>{orderStatus[order.status] ?? order.status}</Text>
           <Text style={styles.subtitle}>{order.restaurantName}</Text>
           {!!error && <Text style={styles.inlineError}>{error}</Text>}
           {delivery ? <View style={styles.card}>
             <Text style={styles.sectionTitle}>Suivi de livraison</Text>
-            <Text style={styles.deliveryStatus}>{deliveryStatus[delivery.status]?.label ?? delivery.status}</Text>
-            <Text style={styles.deliveryDetail}>{deliveryStatus[delivery.status]?.detail ?? ''}</Text>
+            <Text style={styles.deliveryStatus}>{statusLabel?.label ?? delivery.status}</Text>
+            <Text style={styles.deliveryDetail}>{statusLabel?.detail ?? ''}</Text>
             <Text style={styles.eta}>Livraison estimée · {new Date(delivery.scheduledAt).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</Text>
             <View style={styles.timeline}>{delivery.statusHistory.map((entry, index) => <View key={`${entry.status}:${entry.at}`} style={styles.timelineRow}>
               <View style={styles.timelineRail}><View style={[styles.timelineDot, index === delivery.statusHistory.length - 1 && styles.timelineCurrent]} />{index < delivery.statusHistory.length - 1 && <View style={styles.timelineLine} />}</View>
               <View style={styles.timelineContent}><Text style={styles.timelineLabel}>{deliveryStatus[entry.status]?.label ?? entry.status}</Text><Text style={styles.timelineDate}>{new Date(entry.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</Text>{entry.reason && <Text style={styles.timelineDate}>{entry.reason}</Text>}</View>
             </View>)}</View>
-          </View> : <View style={styles.pending}><Text style={styles.pendingTitle}>Le suivi arrive bientôt</Text><Text style={styles.pendingText}>La livraison sera visible dès que le service aura reçu la commande.</Text><TouchableOpacity onPress={() => void load()}><Text style={styles.retry}>Actualiser</Text></TouchableOpacity></View>}
+          </View> : <View style={styles.pending}><Text style={styles.pendingTitle}>Le suivi arrive bientôt</Text><Text style={styles.pendingText}>La livraison sera visible dès que le service aura reçu la commande.</Text><TouchableOpacity onPress={reload}><Text style={styles.retry}>Actualiser</Text></TouchableOpacity></View>}
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Articles</Text>
             {order.items.map((item, index) => <View key={`${item.productId}:${index}`} style={styles.item}><Text style={styles.itemName}>{item.quantity} × {item.name}</Text><Text style={styles.itemPrice}>{formatPrice(item.lineTotalCents)}</Text></View>)}

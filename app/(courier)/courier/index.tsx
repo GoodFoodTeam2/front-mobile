@@ -16,6 +16,7 @@ export default function CourierListScreen() {
   const [mine, setMine] = useState<DeliveryPage<CourierDelivery> | null>(null);
   const [availablePage, setAvailablePage] = useState(1);
   const [minePage, setMinePage] = useState(1);
+  const [includeDelivered, setIncludeDelivered] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [claiming, setClaiming] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -33,7 +34,9 @@ export default function CourierListScreen() {
         const options = { signal: controller.signal };
         // Les requêtes d'une session expirée peuvent provoquer une rotation du jeton.
         const offers = await deliveryRequest<DeliveryPage<AvailableDelivery>>(request, `/available?page=${availablePage}`, options);
-        const assignments = await deliveryRequest<DeliveryPage<CourierDelivery>>(request, `/mine?page=${minePage}`, options);
+        const assignments = await deliveryRequest<DeliveryPage<CourierDelivery>>(
+          request, `/mine?page=${minePage}&includeDelivered=${includeDelivered}`, options,
+        );
         if (controller.signal.aborted) return;
         setAvailable(offers);
         setMine(assignments);
@@ -47,7 +50,7 @@ export default function CourierListScreen() {
     }
     void load();
     return () => controller.abort();
-  }, [request, availablePage, minePage, refresh]));
+  }, [request, availablePage, minePage, includeDelivered, refresh]));
 
   async function claim(id: string) {
     if (claiming) return;
@@ -83,8 +86,17 @@ export default function CourierListScreen() {
         {loadError && <Pressable accessibilityRole="button" onPress={reload}><Text style={styles.link}>Réessayer</Text></Pressable>}
         {claimError && <Text accessibilityRole="alert" style={styles.error}>{claimError}</Text>}
         {!available && loading && <ActivityIndicator color={colors.primary} />}
-        <Text style={styles.section}>Prises en charge</Text>
-        {mine?.items.length === 0 && <Text style={styles.secondary}>Vous n’avez aucune course active.</Text>}
+        <View style={styles.row}>
+          <Text style={styles.section}>Prises en charge</Text>
+          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: includeDelivered }} onPress={() => {
+            setMine(null);
+            setMinePage(1);
+            setIncludeDelivered((current) => !current);
+          }}>
+            <Text style={styles.link}>{includeDelivered ? 'Masquer les courses livrées' : 'Inclure les courses livrées'}</Text>
+          </Pressable>
+        </View>
+        {mine?.items.length === 0 && <Text style={styles.secondary}>Vous n’avez aucune course à afficher.</Text>}
         {mine?.items.map((delivery) => (
           <Pressable key={delivery.id} accessibilityRole="button" style={styles.card}
             onPress={() => router.push({ pathname: '/courier/[deliveryId]', params: { deliveryId: delivery.id } })}>
