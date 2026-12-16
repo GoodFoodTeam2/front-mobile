@@ -7,6 +7,7 @@ import { useAuth } from '../../../src/auth/AuthContext';
 import { colors } from '../../../src/config/theme';
 import { formatPrice } from '../../../src/cart/CartContext';
 import { ApiError, parseApiError } from '../../../src/services/apiClient';
+import { CourierTracking, CourierTrackingMap } from '../../../src/delivery/CourierTrackingMap';
 import { useFocusedPolling } from '../../../src/services/useFocusedPolling';
 
 type Order = {
@@ -16,7 +17,7 @@ type Order = {
   itemsTotalCents: number; shippingTotalCents: number; discountTotalCents: number; grandTotalCents: number; submittedAt: string;
 };
 type Delivery = {
-  status: string; courierAssignedAt: string | null; scheduledAt: string; statusHistory: { status: string; at: string; reason?: string }[];
+  id: string; status: string; courierAssignedAt: string | null; scheduledAt: string; statusHistory: { status: string; at: string; reason?: string }[];
   address: { line1: string; postalCode: string; city: string };
 };
 
@@ -42,6 +43,8 @@ function OrderDetail({ orderId }: { orderId: string }) {
   const { request } = useAuth();
   const [order, setOrder] = useState<Order | null>(null);
   const [delivery, setDelivery] = useState<Delivery | null>(null);
+  const [tracking, setTracking] = useState<CourierTracking | null>(null);
+  const [trackingUnavailable, setTrackingUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -62,10 +65,30 @@ function OrderDetail({ orderId }: { orderId: string }) {
       if (signal.aborted) return false;
       setDelivery(nextDelivery);
       setError(null);
+      if (nextDelivery?.status === 'in_delivery') {
+        try {
+          const path = `/delivery/v1/deliveries/${encodeURIComponent(nextDelivery.id)}/tracking`;
+          const trackingResponse = await request(path, { signal });
+          if (!trackingResponse.ok) throw await parseApiError(trackingResponse);
+          const nextTracking = await trackingResponse.json() as CourierTracking;
+          if (signal.aborted) return false;
+          setTracking(nextTracking);
+          setTrackingUnavailable(false);
+        } catch {
+          if (signal.aborted) return false;
+          setTracking(null);
+          setTrackingUnavailable(true);
+        }
+      } else {
+        setTracking(null);
+        setTrackingUnavailable(false);
+      }
       return nextDelivery ? !terminalDeliveryStatuses.has(nextDelivery.status) : nextOrder.status !== 'cancelled';
     } catch (reason) {
       if (signal.aborted) return false;
       const inaccessible = reason instanceof ApiError && [401, 403, 404].includes(reason.status);
+      setTracking(null);
+      setTrackingUnavailable(true);
       if (inaccessible) {
         setOrder(null);
         setDelivery(null);
@@ -88,13 +111,15 @@ function OrderDetail({ orderId }: { orderId: string }) {
         <TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.replace('/orders')} style={styles.back}><Text style={styles.backText}>‹  Retour</Text></TouchableOpacity>
         {loading ? <ActivityIndicator color={colors.primary} style={{ marginTop: 55 }} /> : error && !order ? <View style={styles.card}><Text style={styles.error}>{error}</Text><TouchableOpacity onPress={reload}><Text style={styles.retry}>Réessayer</Text></TouchableOpacity></View> : order ? <>
           <Text style={styles.eyebrow}>{order.orderNumber}</Text>
-          <Text style={styles.title}>{orderStatus[order.status] ?? order.status}</Text>
+          <Text style={styles.title}>{delivery?.status === 'delivered' ? orderStatus.delivered : orderStatus[order.status] ?? order.status}</Text>
           <Text style={styles.subtitle}>{order.restaurantName}</Text>
           {!!error && <Text style={styles.inlineError}>{error}</Text>}
           {delivery ? <View style={styles.card}>
             <Text style={styles.sectionTitle}>Suivi de livraison</Text>
             <Text style={styles.deliveryStatus}>{statusLabel?.label ?? delivery.status}</Text>
             <Text style={styles.deliveryDetail}>{statusLabel?.detail ?? ''}</Text>
+            {delivery.status === 'in_delivery' &&
+              <CourierTrackingMap key={delivery.id} tracking={tracking} unavailable={trackingUnavailable} />}
             <Text style={styles.eta}>Livraison estimée · {new Date(delivery.scheduledAt).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</Text>
             <View style={styles.timeline}>{delivery.statusHistory.map((entry, index) => <View key={`${entry.status}:${entry.at}`} style={styles.timelineRow}>
               <View style={styles.timelineRail}><View style={[styles.timelineDot, index === delivery.statusHistory.length - 1 && styles.timelineCurrent]} />{index < delivery.statusHistory.length - 1 && <View style={styles.timelineLine} />}</View>
