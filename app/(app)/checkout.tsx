@@ -12,7 +12,8 @@ import { AppHeader } from '../../src/components/AppHeader';
 import { AuthTitle, Field, FormError, PrimaryButton } from '../../src/components/AuthScreen';
 import { MOCK_RESTAURANTS } from '../../src/catalogue/mockRestaurants';
 import { colors } from '../../src/config/theme';
-import { ApiError, parseApiError } from '../../src/services/apiClient';
+import { destinationQuery, DestinationCoordinates, geocodeDestination } from '../../src/delivery/geocodeDestination';
+import { parseApiError } from '../../src/services/apiClient';
 
 type DeliverySlot = { startsAt: string; endsAt: string };
 type DeliverySlotResponse = { slots: DeliverySlot[] };
@@ -63,6 +64,23 @@ export default function CheckoutScreen() {
   const [slotsError, setSlotsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [located, setLocated] = useState<{ query: string; coordinates: DestinationCoordinates | null } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const geocodeQuery = destinationQuery({ line1, postalCode, city, countryIsoCode });
+  const currentLocation = located?.query === geocodeQuery ? located : null;
+  const canLocate = Boolean(line1.trim() && city.trim() && /^[0-9A-Z -]{3,10}$/i.test(postalCode.trim()));
+
+  async function locateAddress() {
+    if (!canLocate || locating) return;
+    setLocating(true);
+    try {
+      const coordinates = await geocodeDestination(geocodeQuery, true);
+      setLocated({ query: geocodeQuery, coordinates });
+    } finally {
+      setLocating(false);
+    }
+  }
+
 
   useEffect(() => {
     let active = true;
@@ -91,6 +109,9 @@ export default function CheckoutScreen() {
     setLoading(true);
     let order: OrderResponse | null = null;
     try {
+      const coordinates = currentLocation
+        ? currentLocation.coordinates
+        : await geocodeDestination(geocodeQuery);
       const createResponse = await request('/order/v1/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -99,6 +120,7 @@ export default function CheckoutScreen() {
           shippingAddress: {
             line1: line1.trim(), ...(line2.trim() ? { line2: line2.trim() } : {}),
             postalCode: postalCode.trim(), city: city.trim(), countryIsoCode,
+            ...(coordinates ?? {}),
             ...(instructions.trim() ? { instructions: instructions.trim() } : {}),
           },
           requestedDeliveryAt: selectedSlot.startsAt,
@@ -170,6 +192,16 @@ export default function CheckoutScreen() {
           <Text style={styles.label}>Pays</Text>
           <View style={styles.countries}>{(['FR', 'BE', 'LU'] as const).map((country) => <TouchableOpacity key={country} onPress={() => setCountryIsoCode(country)} style={[styles.country, countryIsoCode === country && styles.countrySelected]}><Text style={[styles.countryText, countryIsoCode === country && styles.countryTextSelected]}>{country}</Text></TouchableOpacity>)}</View>
           <Field label="Instructions pour le livreur (facultatif)" value={instructions} onChangeText={setInstructions} placeholder="Digicode, étage…" multiline />
+          <TouchableOpacity accessibilityRole="button" disabled={!canLocate || locating || loading}
+            accessibilityState={{ disabled: !canLocate || locating || loading, busy: locating }}
+            onPress={() => void locateAddress()} style={styles.back}>
+            <Text style={[styles.backText, !canLocate && { color: colors.muted }]}>
+              {locating ? 'Localisation de l’adresse…' : 'Localiser l’adresse de livraison'}
+            </Text>
+          </TouchableOpacity>
+          {currentLocation && <Text accessibilityLiveRegion="polite" style={styles.addressFeedback}>
+            {currentLocation.coordinates ? 'Destination localisée.' : 'Adresse introuvable. Vous pouvez quand même commander.'}
+          </Text>}
         </View>
         <View style={styles.card}>
           <View style={styles.slotHeading}><Text style={styles.sectionTitle}>Créneau de livraison</Text><Text style={styles.timezone}>Heure locale</Text></View>
@@ -177,9 +209,8 @@ export default function CheckoutScreen() {
           {slotsLoading ? <ActivityIndicator color={colors.primary} style={{ marginVertical: 24 }} /> : slotsError ? <Text style={styles.slotError}>{slotsError}</Text> : slots.length === 0 ? <Text style={styles.slotEmpty}>Aucun créneau disponible ce jour-là.</Text> : <View style={styles.slots}>{slots.map((slot) => { const active = selectedSlot?.startsAt === slot.startsAt; return <TouchableOpacity key={slot.startsAt} onPress={() => setSelectedSlot(slot)} style={[styles.slot, active && styles.slotSelected]}><Text style={[styles.slotText, active && styles.slotTextSelected]}>{formatTime(slot.startsAt)} – {formatTime(slot.endsAt)}</Text></TouchableOpacity>; })}</View>}
         </View>
         <View style={styles.total}><View><Text style={styles.totalLabel}>Articles</Text><Text style={styles.totalAmount}>{formatPrice(itemsTotalCents + selectedRestaurant.deliveryFeeCents)}</Text></View><Text style={styles.restaurantLabel}>{selectedRestaurant.name}</Text></View>
-        {!stripeConfigured && <Text style={styles.configNote}>Configuration requise : renseignez une clé Stripe de test dans `.env` avant de lancer l’application.</Text>}
         <FormError message={error} />
-        <PrimaryButton title={`Commander et payer · ${formatPrice(itemsTotalCents + selectedRestaurant.deliveryFeeCents)}`} onPress={() => void confirmOrder()} loading={loading} disabled={lines.length === 0 || slotsLoading || !selectedSlot} />
+        <PrimaryButton title={`Commander et payer · ${formatPrice(itemsTotalCents + selectedRestaurant.deliveryFeeCents)}`} onPress={() => void confirmOrder()} loading={loading} disabled={lines.length === 0 || slotsLoading || locating || !selectedSlot} />
         <Text style={styles.secureNote}>Paiement sécurisé par Stripe · vos données de carte ne transitent pas par GoodFood.</Text>
       </ScrollView>
     </SafeAreaView>
@@ -187,6 +218,7 @@ export default function CheckoutScreen() {
 }
 
 const styles = StyleSheet.create({
+  addressFeedback: { color: colors.muted, fontSize: 13, marginBottom: 8 },
   safe: { flex: 1, backgroundColor: colors.background },
   content: { paddingHorizontal: 20, paddingBottom: 34 },
   back: { alignSelf: 'flex-start', paddingVertical: 8, marginTop: 4 },
@@ -219,6 +251,5 @@ const styles = StyleSheet.create({
   totalLabel: { color: colors.muted, fontSize: 11 },
   totalAmount: { color: colors.text, fontSize: 17, fontWeight: '900', marginTop: 3 },
   restaurantLabel: { color: colors.primaryDark, fontSize: 11, fontWeight: '800' },
-  configNote: { color: '#875717', backgroundColor: '#FFF2DC', borderRadius: 11, padding: 11, fontSize: 11, lineHeight: 16, marginBottom: 12 },
   secureNote: { textAlign: 'center', color: colors.muted, fontSize: 10, marginTop: 12, lineHeight: 15 },
 });

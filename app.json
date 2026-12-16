@@ -28,7 +28,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "GoodFood partage votre position avec le client pendant la livraison."
+          "locationWhenInUsePermission": "GoodFood utilise la localisation pour placer la destination sur la carte et partager la position du livreur pendant sa course."
         }
       ],
       [
