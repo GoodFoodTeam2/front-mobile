@@ -63,6 +63,18 @@ function CourierDetail({ deliveryId }: { deliveryId: string }) {
             <Text style={styles.text}>{delivery.address.postalCode} {delivery.address.city}</Text>
             {delivery.address.instructions && <Text style={styles.secondary}>{delivery.address.instructions}</Text>}
           </View>
+          <View style={styles.card}>
+            <Text style={styles.title}>Contenu de la commande</Text>
+            {!delivery.items?.length && <Text style={styles.secondary}>Le contenu de cette course n’est pas disponible.</Text>}
+            {delivery.items?.map((item, index) => (
+              <View key={`${item.name}-${index}`}>
+                <Text style={styles.text}>{item.quantity} × {item.name}</Text>
+                {item.choices.map((choice, choiceIndex) => (
+                  <Text key={choiceIndex} style={styles.secondary}>{choice.optionLabel} · {choice.label}</Text>
+                ))}
+              </View>
+            ))}
+          </View>
         </>}
       </ScrollView>
     </SafeAreaView>
