@@ -84,7 +84,12 @@ export function useCourierLocation(path: string | null, request: AuthenticatedRe
           setStatus('waiting');
           waitForSignal();
           const watcher = await Location.watchPositionAsync(
-            { accuracy: Location.Accuracy.Balanced, timeInterval: INTERVAL, distanceInterval: 0 },
+            {
+              accuracy: Location.Accuracy.High,
+              timeInterval: INTERVAL,
+              distanceInterval: 0,
+              mayShowUserSettingsDialog: false,
+            },
             (position) => { void send(position); },
             () => { if (!session.signal.aborted) setStatus('signal'); },
           );
