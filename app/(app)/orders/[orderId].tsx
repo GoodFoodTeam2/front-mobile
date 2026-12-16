@@ -7,6 +7,7 @@ import { useAuth } from '../../../src/auth/AuthContext';
 import { colors } from '../../../src/config/theme';
 import { formatPrice } from '../../../src/cart/CartContext';
 import { ApiError, parseApiError } from '../../../src/services/apiClient';
+import { CourierTrackingMap } from '../../../src/delivery/CourierTrackingMap';
 import { useFocusedPolling } from '../../../src/services/useFocusedPolling';
 
 type Order = {
@@ -16,7 +17,7 @@ type Order = {
   itemsTotalCents: number; shippingTotalCents: number; discountTotalCents: number; grandTotalCents: number; submittedAt: string;
 };
 type Delivery = {
-  status: string; courierAssignedAt: string | null; scheduledAt: string; statusHistory: { status: string; at: string; reason?: string }[];
+  id: string; status: string; courierAssignedAt: string | null; scheduledAt: string; statusHistory: { status: string; at: string; reason?: string }[];
   address: { line1: string; postalCode: string; city: string };
 };
 
@@ -95,6 +96,8 @@ function OrderDetail({ orderId }: { orderId: string }) {
             <Text style={styles.sectionTitle}>Suivi de livraison</Text>
             <Text style={styles.deliveryStatus}>{statusLabel?.label ?? delivery.status}</Text>
             <Text style={styles.deliveryDetail}>{statusLabel?.detail ?? ''}</Text>
+            {delivery.status === 'in_delivery' &&
+              <CourierTrackingMap key={delivery.id} deliveryId={delivery.id} />}
             <Text style={styles.eta}>Livraison estimée · {new Date(delivery.scheduledAt).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</Text>
             <View style={styles.timeline}>{delivery.statusHistory.map((entry, index) => <View key={`${entry.status}:${entry.at}`} style={styles.timelineRow}>
               <View style={styles.timelineRail}><View style={[styles.timelineDot, index === delivery.statusHistory.length - 1 && styles.timelineCurrent]} />{index < delivery.statusHistory.length - 1 && <View style={styles.timelineLine} />}</View>
