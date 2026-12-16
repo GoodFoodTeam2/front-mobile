@@ -1,10 +1,11 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../../src/auth/AuthContext';
 import { colors } from '../../../src/config/theme';
 import { CourierDelivery, deliveryDate, deliveryLabel, deliveryRequest } from '../../../src/delivery/api';
+import { useCourierLocation } from '../../../src/delivery/useCourierLocation';
 import { deliveryStyles as styles } from '../../../src/delivery/styles';
 
 export default function CourierDetailScreen() {
@@ -13,12 +14,35 @@ export default function CourierDetailScreen() {
 }
 
 function CourierDetail({ deliveryId }: { deliveryId: string }) {
-  const { request } = useAuth();
+  const { request, profile } = useAuth();
   const [delivery, setDelivery] = useState<CourierDelivery | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
+  const [starting, setStarting] = useState(false);
   const path = `/${encodeURIComponent(deliveryId)}`;
+  const assignedToMe = delivery?.courierId != null && delivery.courierId === profile?.sub;
+  const sharing = assignedToMe && delivery.status === 'in_delivery';
+  const location = useCourierLocation(sharing ? path : null, request);
+
+  async function startDelivery() {
+    if (starting || !assignedToMe || delivery.status !== 'ready') return;
+    setStarting(true);
+    setError(null);
+    try {
+      const updated = await deliveryRequest<CourierDelivery>(request, `${path}/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'in_delivery' }),
+      });
+      setDelivery(updated);
+      await location.enable();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Le démarrage de la livraison a échoué.');
+    } finally {
+      setStarting(false);
+    }
+  }
 
   useFocusEffect(useCallback(() => {
     const controller = new AbortController();
@@ -56,6 +80,27 @@ function CourierDetail({ deliveryId }: { deliveryId: string }) {
             <Text style={styles.text}>{deliveryDate(delivery.scheduledAt)}</Text>
             {delivery.requestedAt && <Text style={styles.secondary}>Souhaité par le client · {deliveryDate(delivery.requestedAt)}</Text>}
           </View>
+          {assignedToMe && delivery.status === 'ready' &&
+            <Pressable accessibilityRole="button" disabled={starting} accessibilityState={{ busy: starting, disabled: starting }}
+              style={styles.button} onPress={() => void startDelivery()}>
+              <Text style={styles.buttonText}>{starting ? 'Démarrage…' : 'Démarrer la livraison'}</Text>
+            </Pressable>}
+          {sharing && <View style={styles.card}>
+            <Text style={styles.title}>Partage de position</Text>
+            <Text accessibilityLiveRegion="polite" style={styles.text}>{locationMessages[location.status]}</Text>
+            <Text style={styles.secondary}>Gardez cet écran ouvert pour partager votre position pendant le trajet.</Text>
+            {location.status === 'permission' && <>
+              <Pressable accessibilityRole="button" onPress={() => void location.enable()}>
+                <Text style={styles.link}>Autoriser la localisation</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={() => void Linking.openSettings()}>
+                <Text style={styles.link}>Ouvrir les réglages</Text>
+              </Pressable>
+            </>}
+            {location.status === 'signal' && <Pressable accessibilityRole="button" onPress={() => void location.enable()}>
+              <Text style={styles.link}>Réessayer la localisation</Text>
+            </Pressable>}
+          </View>}
           <View style={styles.card}>
             <Text style={styles.title}>Adresse de livraison</Text>
             <Text style={styles.text}>{delivery.address.line1}</Text>
@@ -68,3 +113,12 @@ function CourierDetail({ deliveryId }: { deliveryId: string }) {
     </SafeAreaView>
   );
 }
+
+const locationMessages = {
+  waiting: 'Recherche de votre position GPS…',
+  sharing: 'Votre position est partagée avec le client.',
+  permission: 'La localisation est désactivée pour GoodFood.',
+  signal: 'Signal GPS indisponible. Vérifiez la localisation de votre appareil.',
+  network: 'La position n’a pas pu être envoyée. Une nouvelle tentative sera effectuée.',
+  closed: 'Le partage de position est terminé.',
+};
