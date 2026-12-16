@@ -17,7 +17,7 @@ import { ApiError, parseApiError } from '../../src/services/apiClient';
 type DeliverySlot = { startsAt: string; endsAt: string };
 type DeliverySlotResponse = { slots: DeliverySlot[] };
 type OrderResponse = { id: string; orderNumber: string; grandTotalCents: number };
-type PaymentResponse = { status: 'pending' | 'accepted' | 'refused' | 'refunded'; clientSecret: string | null };
+type PaymentResponse = { provider: string; status: 'pending' | 'accepted' | 'refused' | 'refunded'; clientSecret: string | null };
 
 const stripeKey = process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? '';
 const stripeConfigured = stripeKey.startsWith('pk_') && !stripeKey.includes('replace');
@@ -82,7 +82,6 @@ export default function CheckoutScreen() {
     setError(null);
     if (!lines.length) { setError('Votre panier est vide.'); return; }
     if (syncError) { setError('Le panier n’est pas synchronisé avec le service Commande. Vérifiez la connexion puis réessayez.'); return; }
-    if (!stripeConfigured) { setError('Ajoutez votre clé publique Stripe de test dans EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY pour activer le paiement.'); return; }
     if (!selectedSlot) { setError('Choisissez un créneau de livraison.'); return; }
     if (!/^\+[1-9]\d{7,14}$/.test(phone.trim())) { setError('Saisissez un téléphone au format international, par exemple +33612345678.'); return; }
     if (!/^[0-9A-Z -]{3,10}$/i.test(postalCode.trim())) { setError('Saisissez un code postal valide.'); return; }
@@ -102,7 +101,7 @@ export default function CheckoutScreen() {
             postalCode: postalCode.trim(), city: city.trim(), countryIsoCode,
             ...(instructions.trim() ? { instructions: instructions.trim() } : {}),
           },
-          requestedAt: selectedSlot.startsAt,
+          requestedDeliveryAt: selectedSlot.startsAt,
         }),
       });
       if (!createResponse.ok) throw await parseApiError(createResponse);
@@ -113,7 +112,8 @@ export default function CheckoutScreen() {
       if (!paymentResponse.ok) throw await parseApiError(paymentResponse);
       const payment = await paymentResponse.json() as PaymentResponse;
 
-      if (payment.clientSecret) {
+      if (payment.provider === 'stripe' && payment.clientSecret && payment.status === 'pending') {
+        if (!stripeConfigured) throw new Error('Le paiement par carte n’est pas configuré.');
         const initialized = await initPaymentSheet({
           merchantDisplayName: 'GoodFood',
           paymentIntentClientSecret: payment.clientSecret,
@@ -124,9 +124,9 @@ export default function CheckoutScreen() {
         if (presented.error?.code === 'Canceled') { router.replace(`/orders/${createdOrder.id}`); return; }
         if (presented.error) throw new Error(presented.error.message);
 
-        const finalStatus = await waitForPayment(createdOrder.id);
-        if (finalStatus === 'refused') throw new Error('Le paiement a été refusé. Vous pourrez réessayer depuis le détail de la commande.');
       }
+      const finalStatus = payment.status === 'pending' ? await waitForPayment(createdOrder.id) : payment.status;
+      if (finalStatus === 'refused') throw new Error('Le paiement a été refusé.');
       router.replace(`/orders/${createdOrder.id}`);
     } catch (reason) {
       if (order) {
