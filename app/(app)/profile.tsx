@@ -1,18 +1,12 @@
 import { router } from 'expo-router';
-import { jwtDecode } from 'jwt-decode';
-import React, { useMemo } from 'react';
+import React from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ProfileClaims } from '../../src/auth/types';
 import { useAuth } from '../../src/auth/AuthContext';
 import { colors } from '../../src/config/theme';
 
 export default function ProfileScreen() {
-  const { accessToken, signOut } = useAuth();
-  const profile = useMemo(() => {
-    if (!accessToken) return null;
-    try { return jwtDecode<ProfileClaims>(accessToken); } catch { return null; }
-  }, [accessToken]);
+  const { profile, signOut } = useAuth();
   const fullName = [profile?.given_name, profile?.family_name].filter(Boolean).join(' ');
 
   async function logout() { await signOut(); router.replace('/login'); }

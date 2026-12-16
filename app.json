@@ -26,6 +26,12 @@
       "expo-router",
       "expo-secure-store",
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "GoodFood utilise la localisation pour placer la destination sur la carte et partager la position du livreur pendant sa course."
+        }
+      ],
+      [
         "@stripe/stripe-react-native",
         {
           "merchantIdentifier": [],
