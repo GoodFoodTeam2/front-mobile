@@ -1,8 +1,9 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../../src/auth/AuthContext';
+import { ApiError } from '../../../src/services/apiClient';
 import { colors } from '../../../src/config/theme';
 import { CourierDelivery, deliveryDate, deliveryLabel, deliveryRequest } from '../../../src/delivery/api';
 import { useCourierLocation } from '../../../src/delivery/useCourierLocation';
@@ -20,6 +21,7 @@ function CourierDetail({ deliveryId }: { deliveryId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [starting, setStarting] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   const path = `/${encodeURIComponent(deliveryId)}`;
   const assignedToMe = delivery?.courierId != null && delivery.courierId === profile?.sub;
   const sharing = assignedToMe && delivery.status === 'in_delivery';
@@ -41,6 +43,36 @@ function CourierDetail({ deliveryId }: { deliveryId: string }) {
       setError(reason instanceof Error ? reason.message : 'Le démarrage de la livraison a échoué.');
     } finally {
       setStarting(false);
+    }
+  }
+
+  function confirmDelivery() {
+    if (!sharing || finishing) return;
+    Alert.alert('Confirmer la livraison', 'Confirmez que la commande a été remise au client.', [
+      { text: 'Annuler', style: 'cancel' },
+      { text: 'Marquer comme livrée', onPress: () => void finishDelivery() },
+    ]);
+  }
+
+  async function finishDelivery() {
+    setFinishing(true);
+    setError(null);
+    try {
+      const updated = await deliveryRequest<CourierDelivery>(request, `${path}/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'delivered' }),
+      });
+      setDelivery(updated);
+      if (router.canGoBack()) router.back();
+      else router.replace('/courier');
+    } catch (reason) {
+      if (reason instanceof ApiError && [403, 404, 409].includes(reason.status)) {
+        setDelivery(null);
+      }
+      setError(reason instanceof Error ? reason.message : 'La livraison n’a pas pu être clôturée.');
+    } finally {
+      setFinishing(false);
     }
   }
 
@@ -101,6 +133,10 @@ function CourierDetail({ deliveryId }: { deliveryId: string }) {
               <Text style={styles.link}>Réessayer la localisation</Text>
             </Pressable>}
           </View>}
+          {sharing && <Pressable accessibilityRole="button" disabled={finishing}
+            accessibilityState={{ busy: finishing, disabled: finishing }} style={styles.button} onPress={confirmDelivery}>
+            <Text style={styles.buttonText}>{finishing ? 'Clôture…' : 'Marquer comme livrée'}</Text>
+          </Pressable>}
           <View style={styles.card}>
             <Text style={styles.title}>Adresse de livraison</Text>
             <Text style={styles.text}>{delivery.address.line1}</Text>
