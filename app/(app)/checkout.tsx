@@ -102,7 +102,7 @@ export default function CheckoutScreen() {
             postalCode: postalCode.trim(), city: city.trim(), countryIsoCode,
             ...(instructions.trim() ? { instructions: instructions.trim() } : {}),
           },
-          requestedAt: selectedSlot.startsAt,
+          requestedDeliveryAt: selectedSlot.startsAt,
         }),
       });
       if (!createResponse.ok) throw await parseApiError(createResponse);

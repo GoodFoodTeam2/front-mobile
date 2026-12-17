@@ -53,7 +53,7 @@ npx expo export --platform android --platform ios
 - Les menus, détails et options de plats sont lus depuis l’API Catalogue.
 - Le panier tente de se synchroniser avec l’API Commande et reste utilisable localement si la requête échoue.
 - Le profil est en lecture seule et utilise les claims du jeton Auth ; aucune route de profil n’existe actuellement dans l’API Auth.
-- Le checkout demande les coordonnées, le téléphone et l’adresse à chaque commande, charge les créneaux depuis Livraison et transmet le choix à Commande avec `requestedAt` à la racine. **Dépendance back :** `CreateOrderDto` dans `order/develop` ne déclare pas encore ce champ ; l’ajouter avant l’intégration bout en bout.
+- Le checkout demande les coordonnées, le téléphone et l’adresse à chaque commande, charge les créneaux depuis Livraison et transmet le choix à Commande dans `requestedDeliveryAt` (début du créneau, ISO 8601 avec fuseau).
 - Le paiement utilise Stripe PaymentSheet et le `clientSecret` fourni par Commande. Configurer `PAYMENT_PROVIDER=stripe` côté API et une clé publique `pk_test_…` dans `.env`; la clé secrète reste côté serveur.
 - Le suivi lit l’historique des commandes et la frise Livraison depuis les API.
 
