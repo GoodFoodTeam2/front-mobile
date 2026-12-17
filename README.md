@@ -24,6 +24,21 @@ npx expo start
 
 Les chemins mobiles passent par Kong : `/auth/api/auth/...`, `/catalogue/v1/...` et `/order/v1/...`.
 
+Pour utiliser l’API déployée (serveur de démonstration) depuis Expo Go :
+
+```powershell
+$env:EXPO_PUBLIC_API_URL = "http://184.194.84.45:8000"
+npx expo start
+```
+
+## Espace livreur
+
+Un compte au rôle `Courier` arrive sur l’espace livreur (`/courier`) après la connexion. Les écrans client ne lui sont pas accessibles, et un client ne peut pas ouvrir l’espace livreur.
+
+- **Accueil** : ses livraisons en cours et les commandes prêtes (`GET /delivery/v1/deliveries/mine` et `/available`), actualisées toutes les 15 s ou en tirant vers le bas. « Prendre la course » réserve la commande (`POST …/claim`). Si un autre livreur l’a prise avant (`409`), un message s’affiche.
+- **Livraison** : restaurant, adresse, consignes et contact du client, avec un appel téléphonique et les itinéraires Google Maps. Actions selon le statut : départ, remise au client, échec avec sa raison (`POST …/status`), désistement avant le départ (`DELETE …/claim`).
+- **Position** : pendant la livraison (`in_delivery`), l’application envoie la position du téléphone toutes les 10 s environ (`POST …/position`, `expo-location`, application au premier plan). Le client voit son livreur sur la carte du site web.
+
 ## Contrôles
 
 ```powershell
