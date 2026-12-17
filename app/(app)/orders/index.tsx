@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppHeader } from '../../../src/components/AppHeader';
@@ -30,7 +30,8 @@ export default function OrdersScreen() {
     finally { setLoading(false); }
   }, [request]);
 
-  useEffect(() => { void loadOrders(); }, [loadOrders]);
+  // Rechargée à chaque retour sur l'écran : statuts à jour après un paiement ou une livraison
+  useFocusEffect(useCallback(() => { void loadOrders(); }, [loadOrders]));
 
   return (
     <SafeAreaView style={styles.safe}>

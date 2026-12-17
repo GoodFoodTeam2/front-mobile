@@ -9,6 +9,7 @@ import {
 } from '../../../src/delivery/api';
 import { deliveryStyles as styles } from '../../../src/delivery/styles';
 import { colors } from '../../../src/config/theme';
+import { REFRESH_MS, useRestaurant } from '../../../src/courier/hooks';
 
 export default function CourierListScreen() {
   const { request, signOut } = useAuth();
@@ -27,6 +28,7 @@ export default function CourierListScreen() {
 
   useFocusEffect(useCallback(() => {
     const controller = new AbortController();
+    let nextRefresh: ReturnType<typeof setTimeout>;
     setLoading(true);
     setLoadError(null);
     async function load() {
@@ -38,6 +40,7 @@ export default function CourierListScreen() {
           request, `/mine?page=${minePage}&includeDelivered=${includeDelivered}`, options,
         );
         if (controller.signal.aborted) return;
+        setLoadError(null);
         setAvailable(offers);
         setMine(assignments);
         if (offers.items.length === 0 && availablePage > 1) setAvailablePage(Math.max(1, offers.totalPages));
@@ -45,11 +48,17 @@ export default function CourierListScreen() {
       } catch (reason) {
         if (!controller.signal.aborted) setLoadError(reason instanceof Error ? reason.message : 'Impossible de charger les livraisons.');
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+          nextRefresh = setTimeout(load, REFRESH_MS);
+        }
       }
     }
     void load();
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      clearTimeout(nextRefresh);
+    };
   }, [request, availablePage, minePage, includeDelivered, refresh]));
 
   async function claim(id: string) {
@@ -101,6 +110,7 @@ export default function CourierListScreen() {
           <Pressable key={delivery.id} accessibilityRole="button" style={styles.card}
             onPress={() => router.push({ pathname: '/courier/[deliveryId]', params: { deliveryId: delivery.id } })}>
             <Text style={styles.title}>{delivery.orderNumber}</Text>
+            <RestaurantName restaurantId={delivery.restaurantId} />
             <Text style={styles.text}>{deliveryLabel(delivery.status, true)}</Text>
             <Text style={styles.secondary}>{delivery.address.city} · {deliveryDate(delivery.scheduledAt)}</Text>
           </Pressable>
@@ -113,6 +123,7 @@ export default function CourierListScreen() {
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: selectedId === delivery.id }}
               disabled={claiming} onPress={() => setSelectedId(selectedId === delivery.id ? null : delivery.id)}>
               <Text style={styles.title}>{delivery.orderNumber}</Text>
+            <RestaurantName restaurantId={delivery.restaurantId} />
               <Text style={styles.text}>{deliveryLabel(delivery.status)}</Text>
               <Text style={styles.secondary}>{delivery.postalCode} {delivery.city} · {deliveryDate(delivery.scheduledAt)}</Text>
             </Pressable>
@@ -129,6 +140,11 @@ export default function CourierListScreen() {
       </ScrollView>
     </SafeAreaView>
   );
+}
+
+function RestaurantName({ restaurantId }: { restaurantId: string }) {
+  const restaurant = useRestaurant(restaurantId);
+  return restaurant ? <Text style={styles.secondary}>{restaurant.name}</Text> : null;
 }
 
 function Pagination({ page, change }: {

@@ -1,168 +1,195 @@
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../../src/auth/AuthContext';
-import { ApiError } from '../../../src/services/apiClient';
 import { colors } from '../../../src/config/theme';
-import { CourierDelivery, deliveryDate, deliveryLabel, deliveryRequest } from '../../../src/delivery/api';
+import { courierApi, CourierDelivery } from '../../../src/courier/api';
+import { call, canRelease, COURIER_STATUS, errorText, formatDateTime, isFinished, openDirections } from '../../../src/courier/format';
+import { useInterval, useRestaurant } from '../../../src/courier/hooks';
 import { useCourierLocation } from '../../../src/delivery/useCourierLocation';
-import { deliveryStyles as styles } from '../../../src/delivery/styles';
+import { Button, CourierHeader, ErrorBox, shared } from '../../../src/courier/ui';
 
-export default function CourierDetailScreen() {
+const MAX_REASON = 500;
+
+export default function CourierDeliveryScreen() {
   const { deliveryId } = useLocalSearchParams<{ deliveryId: string }>();
-  return <CourierDetail key={deliveryId} deliveryId={deliveryId} />;
-}
-
-function CourierDetail({ deliveryId }: { deliveryId: string }) {
-  const { request, profile } = useAuth();
+  const { request } = useAuth();
+  const api = useMemo(() => courierApi(request), [request]);
   const [delivery, setDelivery] = useState<CourierDelivery | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [retry, setRetry] = useState(0);
-  const [starting, setStarting] = useState(false);
-  const [finishing, setFinishing] = useState(false);
-  const path = `/${encodeURIComponent(deliveryId)}`;
-  const assignedToMe = delivery?.courierId != null && delivery.courierId === profile?.sub;
-  const sharing = assignedToMe && delivery.status === 'in_delivery';
-  const location = useCourierLocation(sharing ? path : null, request);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  async function startDelivery() {
-    if (starting || !assignedToMe || delivery.status !== 'ready') return;
-    setStarting(true);
-    setError(null);
+  const load = useCallback(async () => {
     try {
-      const updated = await deliveryRequest<CourierDelivery>(request, `${path}/status`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'in_delivery' }),
-      });
-      setDelivery(updated);
-      await location.enable();
+      const next = await api.get(deliveryId);
+      // L'historique ne fait que s'allonger : une réponse plus ancienne qu'une action est ignorée
+      setDelivery((current) => (current && current.statusHistory.length > next.statusHistory.length ? current : next));
+      setLoadError(null);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Le démarrage de la livraison a échoué.');
-    } finally {
-      setStarting(false);
+      setLoadError(errorText(reason));
     }
-  }
+  }, [api, deliveryId]);
 
-  function confirmDelivery() {
-    if (!sharing || finishing) return;
-    Alert.alert('Confirmer la livraison', 'Confirmez que la commande a été remise au client.', [
-      { text: 'Annuler', style: 'cancel' },
-      { text: 'Marquer comme livrée', onPress: () => void finishDelivery() },
-    ]);
-  }
-
-  async function finishDelivery() {
-    setFinishing(true);
-    setError(null);
-    try {
-      const updated = await deliveryRequest<CourierDelivery>(request, `${path}/status`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'delivered' }),
-      });
-      setDelivery(updated);
-      if (router.canGoBack()) router.back();
-      else router.replace('/courier');
-    } catch (reason) {
-      if (reason instanceof ApiError && [403, 404, 409].includes(reason.status)) {
-        setDelivery(null);
-      }
-      setError(reason instanceof Error ? reason.message : 'La livraison n’a pas pu être clôturée.');
-    } finally {
-      setFinishing(false);
-    }
-  }
-
-  useFocusEffect(useCallback(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    setError(null);
-    deliveryRequest<CourierDelivery>(request, path, { signal: controller.signal })
-      .then((result) => { if (!controller.signal.aborted) setDelivery(result); })
-      .catch((reason) => {
-        if (controller.signal.aborted) return;
-        setDelivery(null);
-        setError(reason instanceof Error ? reason.message : 'Impossible de charger cette course.');
-      })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, [path, request, retry]));
+  useEffect(() => { void load(); }, [load]);
+  // Commande en préparation : on attend qu'elle soit prête
+  useInterval(load, delivery !== null && ['scheduled', 'preparing'].includes(delivery.status));
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Pressable accessibilityRole="button" onPress={() => router.canGoBack() ? router.back() : router.replace('/courier')}>
-          <Text style={styles.link}>‹ Mes courses</Text>
-        </Pressable>
-        {loading && <ActivityIndicator color={colors.primary} />}
-        {error && <>
-          <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
-          <Pressable accessibilityRole="button" onPress={() => setRetry((current) => current + 1)}>
-            <Text style={styles.link}>Réessayer</Text>
-          </Pressable>
-        </>}
-        {delivery && <>
-          <Text style={styles.heading}>{delivery.orderNumber}</Text>
-          <Text style={styles.title}>{deliveryLabel(delivery.status, Boolean(delivery.courierId))}</Text>
-          <View style={styles.card}>
-            <Text style={styles.title}>Créneau de livraison</Text>
-            <Text style={styles.text}>{deliveryDate(delivery.scheduledAt)}</Text>
-            {delivery.requestedAt && <Text style={styles.secondary}>Souhaité par le client · {deliveryDate(delivery.requestedAt)}</Text>}
-          </View>
-          {assignedToMe && delivery.status === 'ready' &&
-            <Pressable accessibilityRole="button" disabled={starting} accessibilityState={{ busy: starting, disabled: starting }}
-              style={styles.button} onPress={() => void startDelivery()}>
-              <Text style={styles.buttonText}>{starting ? 'Démarrage…' : 'Démarrer la livraison'}</Text>
-            </Pressable>}
-          {sharing && <View style={styles.card}>
-            <Text style={styles.title}>Partage de position</Text>
-            <Text accessibilityLiveRegion="polite" style={styles.text}>{locationMessages[location.status]}</Text>
-            <Text style={styles.secondary}>Gardez cet écran ouvert pour partager votre position pendant le trajet.</Text>
-            {location.status === 'permission' && <>
-              <Pressable accessibilityRole="button" onPress={() => void location.enable()}>
-                <Text style={styles.link}>Autoriser la localisation</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" onPress={() => void Linking.openSettings()}>
-                <Text style={styles.link}>Ouvrir les réglages</Text>
-              </Pressable>
-            </>}
-            {location.status === 'signal' && <Pressable accessibilityRole="button" onPress={() => void location.enable()}>
-              <Text style={styles.link}>Réessayer la localisation</Text>
-            </Pressable>}
-          </View>}
-          {sharing && <Pressable accessibilityRole="button" disabled={finishing}
-            accessibilityState={{ busy: finishing, disabled: finishing }} style={styles.button} onPress={confirmDelivery}>
-            <Text style={styles.buttonText}>{finishing ? 'Clôture…' : 'Marquer comme livrée'}</Text>
-          </Pressable>}
-          <View style={styles.card}>
-            <Text style={styles.title}>Adresse de livraison</Text>
-            <Text style={styles.text}>{delivery.address.line1}</Text>
-            {delivery.address.line2 && <Text style={styles.text}>{delivery.address.line2}</Text>}
-            <Text style={styles.text}>{delivery.address.postalCode} {delivery.address.city}</Text>
-            {delivery.address.instructions && <Text style={styles.secondary}>{delivery.address.instructions}</Text>}
-          </View>
-          <View style={styles.card}>
-            <Text style={styles.title}>Contenu de la commande</Text>
-            {!delivery.items?.length && <Text style={styles.secondary}>Le contenu de cette course n’est pas disponible.</Text>}
-            {delivery.items?.map((item, index) => (
-              <View key={`${item.name}-${index}`}>
-                <Text style={styles.text}>{item.quantity} × {item.name}</Text>
-                {item.choices.map((choice, choiceIndex) => (
-                  <Text key={choiceIndex} style={styles.secondary}>{choice.optionLabel} · {choice.label}</Text>
-                ))}
-              </View>
-            ))}
-          </View>
-        </>}
+    <SafeAreaView style={shared.safe}>
+      <ScrollView contentContainerStyle={shared.content} keyboardShouldPersistTaps="handled">
+        <CourierHeader />
+        <TouchableOpacity onPress={() => router.replace('/courier')} style={styles.back}><Text style={styles.backText}>‹  Mes livraisons</Text></TouchableOpacity>
+        <ErrorBox message={loadError} onRetry={() => void load()} />
+        {!delivery ? (!loadError && <ActivityIndicator color={colors.primary} style={{ marginTop: 50 }} />)
+          : <Details delivery={delivery} api={api} onUpdated={setDelivery} />}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const locationMessages = {
+function Details({ delivery, api, onUpdated }: { delivery: CourierDelivery; api: ReturnType<typeof courierApi>; onUpdated: (d: CourierDelivery) => void }) {
+  const restaurant = useRestaurant(delivery.restaurantId);
+  const { address, contact } = delivery;
+  const destination = [address.line1, address.line2, `${address.postalCode} ${address.city}`].filter(Boolean).join(', ');
+  const origin = restaurant?.address;
+
+  return (
+    <>
+      <Text style={styles.eyebrow}>{delivery.orderNumber}</Text>
+      <Text style={shared.title}>{COURIER_STATUS[delivery.status]}</Text>
+      {!isFinished(delivery.status) && (
+        <Text style={[shared.pill, styles.eta, delivery.late && shared.late]}>
+          {delivery.late ? `En retard de ${delivery.delayMinutes} min · prévue` : 'Prévue'} {formatDateTime(delivery.scheduledAt)}
+        </Text>
+      )}
+
+      {delivery.requestedAt && <Text style={shared.muted}>Souhaitée par le client · {formatDateTime(delivery.requestedAt)}</Text>}
+      <Actions delivery={delivery} api={api} onUpdated={onUpdated} />
+
+      <View style={shared.card}>
+        <Text style={styles.cardTitle}>Retrait</Text>
+        <Text style={shared.strong}>{restaurant?.name ?? 'Restaurant'}</Text>
+        {origin && <Text style={shared.muted}>{origin.city}</Text>}
+        {origin?.latitude != null && origin.longitude != null && (
+          <LinkButton title="Itinéraire vers le restaurant" onPress={() => void openDirections(`${origin.latitude},${origin.longitude}`)} />
+        )}
+      </View>
+
+      <View style={shared.card}>
+        <Text style={styles.cardTitle}>Livraison</Text>
+        <Text style={shared.strong}>{contact.firstName} {contact.lastName}</Text>
+        <Text style={styles.address}>{[address.line1, address.line2].filter(Boolean).join(', ')}{'\n'}{address.postalCode} {address.city}</Text>
+        {!!address.instructions && <Text style={shared.notice}>{address.instructions}</Text>}
+        <View style={styles.links}>
+          <LinkButton title="Appeler le client" onPress={() => void call(contact.phone)} />
+          <LinkButton title="Itinéraire vers le client" onPress={() => void openDirections(destination)} />
+        </View>
+      </View>
+
+      <View style={shared.card}>
+        <Text style={styles.cardTitle}>Contenu de la commande</Text>
+        {!delivery.items?.length && <Text style={shared.muted}>Le contenu de cette course n’est pas disponible.</Text>}
+        {delivery.items?.map((item, index) => (
+          <View key={`${item.name}-${index}`}>
+            <Text style={shared.strong}>{item.quantity} × {item.name}</Text>
+            {item.choices.map((choice, key) => (
+              <Text key={key} style={shared.muted}>{choice.optionLabel} · {choice.label}</Text>
+            ))}
+          </View>
+        ))}
+      </View>
+
+      <View style={shared.card}>
+        <Text style={styles.cardTitle}>Étapes</Text>
+        {delivery.statusHistory.map((entry) => (
+          <View key={`${entry.status}:${entry.at}`} style={styles.step}>
+            <Text style={styles.stepLabel}>{COURIER_STATUS[entry.status]}</Text>
+            <Text style={styles.stepDate}>{formatDateTime(entry.at)}{entry.reason ? ` · ${entry.reason}` : ''}</Text>
+          </View>
+        ))}
+      </View>
+    </>
+  );
+}
+
+function Actions({ delivery, api, onUpdated }: { delivery: CourierDelivery; api: ReturnType<typeof courierApi>; onUpdated: (d: CourierDelivery) => void }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [failing, setFailing] = useState(false);
+  const [reason, setReason] = useState('');
+  const { status } = delivery;
+  const { request, profile } = useAuth();
+  const isDelivering = status === 'in_delivery' && delivery.courierId === profile?.sub;
+  const sharing = useCourierLocation(isDelivering ? `/${encodeURIComponent(delivery.id)}` : null, request);
+
+  async function run(action: () => Promise<void>) {
+    setPending(true); setError(null);
+    try { await action(); } catch (cause) { setError(errorText(cause)); } finally { setPending(false); }
+  }
+
+  const change = (next: 'in_delivery' | 'delivered' | 'failed', why?: string) => run(async () => {
+    onUpdated(await api.changeStatus(delivery.id, next, why));
+    setFailing(false);
+    if (next === 'in_delivery') await sharing.enable();
+    if (next === 'delivered') router.replace('/courier');
+  });
+
+  function fail() {
+    const trimmed = reason.trim();
+    if (!trimmed) { setError('Indiquez pourquoi la commande n’a pas pu être remise.'); return; }
+    void change('failed', trimmed);
+  }
+
+  function confirmDelivery() {
+    Alert.alert('Confirmer la livraison', 'Confirmez que la commande a été remise au client.', [
+      { text: 'Annuler', style: 'cancel' },
+      { text: 'Marquer comme livrée', onPress: () => void change('delivered') },
+    ]);
+  }
+
+  function release() {
+    Alert.alert('Se désister ?', 'La commande redeviendra disponible pour les autres livreurs.', [
+      { text: 'Annuler', style: 'cancel' },
+      { text: 'Me désister', style: 'destructive', onPress: () => void run(async () => { await api.release(delivery.id); router.replace('/courier'); }) },
+    ]);
+  }
+
+  return (
+    <View style={{ marginTop: 6 }}>
+      <ErrorBox message={error} />
+      {(status === 'scheduled' || status === 'preparing') && (
+        <Text style={shared.notice}>Le restaurant prépare la commande. Vous pourrez partir dès qu’elle sera prête.</Text>
+      )}
+      {status === 'ready' && <Button title="J’ai récupéré la commande, je pars" disabled={pending} onPress={() => void change('in_delivery')} />}
+      {isDelivering && (
+        <>
+          <Text style={[shared.muted, { marginTop: 11 }]}>{sharingMessages[sharing.status]}</Text>
+          {(sharing.status === 'permission' || sharing.status === 'signal') && (
+            <LinkButton title="Réessayer la localisation" onPress={() => void sharing.enable()} />
+          )}
+          {!failing ? (
+            <>
+              <Button title="Commande remise au client" disabled={pending} onPress={confirmDelivery} />
+              <Button title="Livraison impossible" variant="secondary" disabled={pending} onPress={() => setFailing(true)} />
+            </>
+          ) : (
+            <View style={shared.card}>
+              <Text style={styles.cardTitle}>Que s’est-il passé ?</Text>
+              <TextInput accessibilityLabel="Que s’est-il passé ?" multiline maxLength={MAX_REASON} value={reason} onChangeText={setReason}
+                placeholder="Client absent, adresse introuvable…" placeholderTextColor="#89938A" style={styles.input} />
+              <Button title="Confirmer l’échec de livraison" disabled={pending} onPress={fail} />
+              <LinkButton title="Annuler" onPress={() => setFailing(false)} />
+            </View>
+          )}
+        </>
+      )}
+      {canRelease(status) && <Button title="Me désister de cette livraison" variant="danger" disabled={pending} onPress={release} />}
+      {isFinished(status) && <Button title="Retour à mes livraisons" onPress={() => router.replace('/courier')} />}
+    </View>
+  );
+}
+
+const sharingMessages = {
   waiting: 'Recherche de votre position GPS…',
   sharing: 'Votre position est partagée avec le client.',
   permission: 'La localisation est désactivée pour GoodFood.',
@@ -170,3 +197,23 @@ const locationMessages = {
   network: 'La position n’a pas pu être envoyée. Une nouvelle tentative sera effectuée.',
   closed: 'Le partage de position est terminé.',
 };
+
+function LinkButton({ title, onPress }: { title: string; onPress: () => void }) {
+  return <TouchableOpacity accessibilityRole="button" onPress={onPress} style={styles.link}><Text style={styles.linkText}>{title}  ›</Text></TouchableOpacity>;
+}
+
+const styles = StyleSheet.create({
+  back: { alignSelf: 'flex-start', paddingVertical: 8, marginTop: 4 },
+  backText: { color: colors.primary, fontSize: 13, fontWeight: '800' },
+  eyebrow: { color: colors.primary, fontWeight: '900', letterSpacing: 1.5, fontSize: 10, marginTop: 12 },
+  eta: { alignSelf: 'flex-start', marginTop: 10, fontSize: 12 },
+  cardTitle: { color: colors.text, fontSize: 15, fontWeight: '900', marginBottom: 10 },
+  address: { color: colors.text, fontSize: 14, lineHeight: 20, marginTop: 4 },
+  links: { marginTop: 4 },
+  link: { paddingVertical: 10 },
+  linkText: { color: colors.primary, fontSize: 14, fontWeight: '800' },
+  step: { paddingVertical: 7, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: colors.border },
+  stepLabel: { color: colors.text, fontSize: 13, fontWeight: '800' },
+  stepDate: { color: colors.muted, fontSize: 11, marginTop: 2 },
+  input: { minHeight: 90, borderWidth: 1, borderColor: colors.border, borderRadius: 15, padding: 14, color: colors.text, backgroundColor: colors.surface, fontSize: 15, textAlignVertical: 'top' },
+});

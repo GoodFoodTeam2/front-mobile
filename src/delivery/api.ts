@@ -7,6 +7,7 @@ export type DeliveryStatus =
 export type AvailableDelivery = {
   id: string;
   orderNumber: string;
+  restaurantId: string;
   status: DeliveryStatus;
   scheduledAt: string;
   postalCode: string;
@@ -16,6 +17,7 @@ export type AvailableDelivery = {
 export type CourierDelivery = {
   id: string;
   orderNumber: string;
+  restaurantId: string;
   status: DeliveryStatus;
   scheduledAt: string;
   requestedAt: string | null;

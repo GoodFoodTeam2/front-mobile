@@ -10,6 +10,7 @@ const SESSION_KEY = 'goodfood.session.v1';
 type AuthContextValue = {
   accessToken: string | null;
   profile: ProfileClaims | null;
+  role: string | null;
   isLoading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
@@ -113,6 +114,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const value = useMemo<AuthContextValue>(() => ({
     accessToken,
     profile,
+    role: profile?.role ?? null,
     isLoading,
     signIn,
     register,

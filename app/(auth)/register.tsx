@@ -20,7 +20,7 @@ export default function RegisterScreen() {
     if (password !== confirmation) { setError('Les deux mots de passe ne correspondent pas.'); return; }
     setError(null);
     setLoading(true);
-    try { await register({ firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), password }); router.replace('/catalogue'); }
+    try { await register({ firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), password }); router.replace('/'); }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Création du compte impossible. Réessayez.'); }
     finally { setLoading(false); }
   }
