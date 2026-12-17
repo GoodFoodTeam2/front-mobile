@@ -1,14 +1,17 @@
 import { router } from 'expo-router';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppHeader } from '../../src/components/AppHeader';
 import { formatPrice, useCart } from '../../src/cart/CartContext';
+import { API_BASE_URL } from '../../src/config/api';
 import { colors } from '../../src/config/theme';
 
 export default function CartScreen() {
   const { lines, itemCount, itemsTotalCents, restaurant, syncError, setQuantity, remove } = useCart();
   const delivery = restaurant?.deliveryFeeCents ?? 0;
+  const minimumCents = useMinimumOrder(restaurant?.id, restaurant?.minimumOrderCents);
+  const missingCents = lines.length > 0 && minimumCents ? minimumCents - itemsTotalCents : 0;
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -31,11 +34,29 @@ export default function CartScreen() {
             <SummaryRow label="Total estimé" value={formatPrice(itemsTotalCents + delivery)} strong />
           </View>
           <View style={styles.deliveryInfo}><Text style={styles.deliveryIcon}>⌖</Text><View style={{ flex: 1 }}><Text style={styles.deliveryTitle}>Adresse de livraison</Text><Text style={styles.deliveryText}>Elle sera demandée à l’étape suivante.</Text></View></View>
-          <TouchableOpacity accessibilityRole="button" onPress={() => router.push('/checkout')} style={styles.checkout}><Text style={styles.checkoutText}>Continuer vers la commande  ›</Text></TouchableOpacity>
+          {missingCents > 0 && <View style={styles.minimum} accessibilityRole="alert"><Text style={styles.minimumText}>Encore {formatPrice(missingCents)} pour atteindre le minimum de commande de {formatPrice(minimumCents!)}{restaurant ? ` chez ${restaurant.name}` : ''}.</Text></View>}
+          <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: missingCents > 0 }} disabled={missingCents > 0} onPress={() => router.push('/checkout')} style={[styles.checkout, missingCents > 0 && styles.checkoutDisabled]}><Text style={styles.checkoutText}>Continuer vers la commande  ›</Text></TouchableOpacity>
         </>}
       </ScrollView>
     </SafeAreaView>
   );
+}
+
+// Minimum de commande du restaurant, lu dans le Catalogue (valeur locale en attendant ou en cas d'échec)
+function useMinimumOrder(restaurantId: string | undefined, fallback: number | undefined) {
+  const [loaded, setLoaded] = useState<{ id: string; minimumOrderCents: number } | null>(null);
+  useEffect(() => {
+    if (!restaurantId) return;
+    let active = true;
+    fetch(`${API_BASE_URL}/catalogue/v1/restaurants/${encodeURIComponent(restaurantId)}`, { headers: { Accept: 'application/json' } })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body) => {
+        if (active && typeof body?.minimumOrderCents === 'number') setLoaded({ id: restaurantId, minimumOrderCents: body.minimumOrderCents });
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [restaurantId]);
+  return loaded && loaded.id === restaurantId ? loaded.minimumOrderCents : fallback;
 }
 
 function SummaryRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
@@ -80,5 +101,8 @@ const styles = StyleSheet.create({
   deliveryTitle: { color: colors.text, fontWeight: '800', fontSize: 13 },
   deliveryText: { color: colors.muted, fontSize: 11, marginTop: 3 },
   checkout: { height: 55, borderRadius: 15, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginTop: 16 },
+  checkoutDisabled: { opacity: 0.5 },
+  minimum: { backgroundColor: '#FFF2DC', padding: 12, borderRadius: 12, marginTop: 14 },
+  minimumText: { color: '#875717', fontSize: 13, lineHeight: 18, fontWeight: '700' },
   checkoutText: { color: '#fff', fontSize: 14, fontWeight: '900' },
 });
