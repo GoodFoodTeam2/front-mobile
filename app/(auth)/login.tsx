@@ -15,7 +15,7 @@ export default function LoginScreen() {
   async function submit() {
     setError(null);
     setLoading(true);
-    try { await signIn(email.trim(), password); router.replace('/catalogue'); }
+    try { await signIn(email.trim(), password); router.replace('/'); }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Connexion impossible. Réessayez.'); }
     finally { setLoading(false); }
   }

@@ -1,13 +1,16 @@
 import * as SecureStore from 'expo-secure-store';
+import { jwtDecode } from 'jwt-decode';
 import React, { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { AUTH_API_PREFIX } from '../config/api';
 import { ApiError, apiFetch, authRequest, parseApiError } from '../services/apiClient';
-import { RegisterInput, TokenResponse } from './types';
+import { ProfileClaims, RegisterInput, TokenResponse } from './types';
 
 const SESSION_KEY = 'goodfood.session.v1';
 
 type AuthContextValue = {
   accessToken: string | null;
+  /** Rôle du compte connecté (Client, Courier…) lu dans le jeton. */
+  role: string | null;
   isLoading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
@@ -98,14 +101,20 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return response;
   }, [refreshSession, session]);
 
+  const role = useMemo(() => {
+    if (!session) return null;
+    try { return jwtDecode<ProfileClaims>(session.accessToken).role ?? null; } catch { return null; }
+  }, [session]);
+
   const value = useMemo<AuthContextValue>(() => ({
     accessToken: session?.accessToken ?? null,
+    role,
     isLoading,
     signIn,
     register,
     signOut,
     request,
-  }), [isLoading, register, request, session, signIn, signOut]);
+  }), [isLoading, register, request, role, session, signIn, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -20,3 +20,8 @@ export type RegisterInput = {
   firstName: string;
   lastName: string;
 };
+
+export const COURIER_ROLE = 'Courier';
+
+/** Écran d'accueil selon le rôle : espace livreur ou catalogue. */
+export const homeFor = (role: string | null) => (role === COURIER_ROLE ? '/courier' : '/catalogue');
