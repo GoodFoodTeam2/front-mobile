@@ -31,7 +31,7 @@ export function CartProvider({ children }: PropsWithChildren) {
       if (!response.ok) throw await parseApiError(response);
       const cart = await response.json();
       if (!Array.isArray(cart.items)) return;
-      const remoteRestaurantId = String(cart.restaurantId ?? cart.items[0]?.restaurantId ?? '');
+      const remoteRestaurantId = String(cart.restaurant?.id ?? cart.restaurantId ?? cart.items[0]?.restaurantId ?? '');
       const matchingRestaurant = MOCK_RESTAURANTS.find((item) => item.id === remoteRestaurantId) ?? null;
       if (matchingRestaurant) setRestaurant(matchingRestaurant);
       if (cart.items.length === 0) setRestaurant(null);
