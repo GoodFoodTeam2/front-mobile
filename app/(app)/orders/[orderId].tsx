@@ -23,11 +23,13 @@ const deliveryStatus: Record<string, { label: string; detail: string }> = {
   pending_payment: { label: 'En attente de paiement', detail: 'Votre livraison sera planifiée après le paiement.' },
   scheduled: { label: 'Créneau confirmé', detail: 'La livraison est planifiée.' },
   preparing: { label: 'En préparation', detail: 'Le restaurant prépare votre commande.' },
+  ready: { label: 'Commande prête', detail: 'Elle attend son livreur au restaurant.' },
   in_delivery: { label: 'En livraison', detail: 'Votre commande est en route.' },
   delivered: { label: 'Livrée', detail: 'Bon appétit !' },
   failed: { label: 'Livraison impossible', detail: 'Consultez la raison indiquée ci-dessous.' },
   cancelled: { label: 'Annulée', detail: 'Cette livraison a été annulée.' },
 };
+const REFRESH_MS = 10_000;
 const orderStatus: Record<string, string> = { created: 'En attente de paiement', paid: 'Payée', preparing: 'En préparation', completed: 'Terminée', cancelled: 'Annulée' };
 
 export default function OrderDetailScreen() {
@@ -38,12 +40,14 @@ export default function OrderDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true); setError(null);
+  // `silent` : rafraîchissement automatique, sans indicateur de chargement ni effacement de l'écran
+  const load = useCallback(async (silent = false) => {
+    if (!silent) { setLoading(true); setError(null); }
     try {
       const response = await request(`/order/v1/orders/${encodeURIComponent(orderId)}`);
       if (!response.ok) throw await parseApiError(response);
       setOrder(await response.json());
+      if (silent) setError(null);
       try {
         const deliveryResponse = await request(`/delivery/v1/orders/${encodeURIComponent(orderId)}/delivery`);
         if (deliveryResponse.ok) setDelivery(await deliveryResponse.json());
@@ -59,6 +63,15 @@ export default function OrderDetailScreen() {
   }, [orderId, request]);
 
   useEffect(() => { void load(); }, [load]);
+
+  // Paiement confirmé par Stripe, préparation, livraison : l'écran suit l'avancement toutes les 10 s
+  const hasOrder = order !== null;
+  const finished = order?.status === 'cancelled' || delivery?.status === 'delivered' || delivery?.status === 'failed';
+  useEffect(() => {
+    if (!hasOrder || finished) return;
+    const timer = setInterval(() => { void load(true); }, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [finished, hasOrder, load]);
 
   return (
     <SafeAreaView style={styles.safe}>
