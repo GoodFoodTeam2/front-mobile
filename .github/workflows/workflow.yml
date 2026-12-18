@@ -11,9 +11,9 @@ permissions:
 jobs:
   verify:
     name: >-
-      ${{ ((github.ref == 'refs/heads/main' && github.event_name != 'pull_request')
+      ${{ ((github.ref_name == (vars.SONAR_MAIN_BRANCH || 'develop') && github.event_name != 'pull_request')
       || (github.event_name == 'pull_request'
-      && (github.base_ref == 'main' || vars.SONAR_ANALYZE_OTHER_PR_TARGETS == 'true')))
+      && (github.base_ref == (vars.SONAR_MAIN_BRANCH || 'develop') || vars.SONAR_ANALYZE_OTHER_PR_TARGETS == 'true')))
       && 'SonarQube Quality Gate' || 'Tests et couverture' }}
     runs-on: ubuntu-latest
     steps:
@@ -33,9 +33,9 @@ jobs:
         run: test -s coverage/lcov.info
       - name: Analyser le code et vérifier le Quality Gate
         if: >-
-          (github.ref == 'refs/heads/main' && github.event_name != 'pull_request')
+          (github.ref_name == (vars.SONAR_MAIN_BRANCH || 'develop') && github.event_name != 'pull_request')
           || (github.event_name == 'pull_request'
-          && (github.base_ref == 'main' || vars.SONAR_ANALYZE_OTHER_PR_TARGETS == 'true'))
+          && (github.base_ref == (vars.SONAR_MAIN_BRANCH || 'develop') || vars.SONAR_ANALYZE_OTHER_PR_TARGETS == 'true'))
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         env:
           SONAR_HOST_URL: https://sonarcloud.io
