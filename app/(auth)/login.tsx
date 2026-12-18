@@ -1,12 +1,12 @@
 import { Link, router } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Text } from 'react-native';
+import { Text } from 'react-native';
 import { AuthScreen, AuthTitle, Field, FormError, PrimaryButton, TextLink } from '../../src/components/AuthScreen';
 import { colors } from '../../src/config/theme';
 import { useAuth } from '../../src/auth/AuthContext';
 
 export default function LoginScreen() {
-  const { signIn } = useAuth();
+  const { signIn, passwordChanged } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -23,6 +23,11 @@ export default function LoginScreen() {
   return (
     <AuthScreen>
       <AuthTitle title="Heureux de vous revoir" subtitle="Connectez-vous pour retrouver vos restaurants et vos commandes." />
+      {passwordChanged && (
+        <Text accessibilityRole="alert" style={{ color: colors.primary, marginBottom: 16 }}>
+          Mot de passe modifié. Reconnectez-vous.
+        </Text>
+      )}
       <FormError message={error} />
       <Field label="Adresse e-mail" value={email} onChangeText={setEmail} placeholder="vous@exemple.fr" keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" returnKeyType="next" />
       <Field label="Mot de passe" value={password} onChangeText={setPassword} placeholder="Votre mot de passe" secureTextEntry autoComplete="current-password" textContentType="password" returnKeyType="done" onSubmitEditing={submit} />

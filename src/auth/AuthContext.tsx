@@ -1,8 +1,8 @@
 import * as SecureStore from 'expo-secure-store';
 import { jwtDecode } from 'jwt-decode';
-import React, { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AUTH_API_PREFIX } from '../config/api';
-import { ApiError, apiFetch, authRequest, parseApiError } from '../services/apiClient';
+import { ApiError, apiFetch, authRequest } from '../services/apiClient';
 import { ProfileClaims, RegisterInput, TokenResponse } from './types';
 
 const SESSION_KEY = 'goodfood.session.v1';
@@ -15,6 +15,9 @@ type AuthContextValue = {
   signIn: (email: string, password: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
   signOut: () => Promise<void>;
+  renew: () => Promise<void>;
+  completePasswordChange: () => Promise<void>;
+  passwordChanged: boolean;
   request: (path: string, init?: RequestInit) => Promise<Response>;
 };
 
@@ -23,8 +26,11 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<TokenResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [passwordChanged, setPasswordChanged] = useState(false);
+  const sessionRef = useRef<TokenResponse | null>(null);
 
   const persistSession = useCallback(async (next: TokenResponse | null) => {
+    sessionRef.current = next;
     setSession(next);
     if (next) await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(next));
     else await SecureStore.deleteItemAsync(SESSION_KEY);
@@ -40,6 +46,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
           await SecureStore.deleteItemAsync(SESSION_KEY);
           return;
         }
+        sessionRef.current = parsed;
         setSession(parsed);
       })
       .catch(() => SecureStore.deleteItemAsync(SESSION_KEY))
@@ -55,10 +62,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
         refreshToken: current.refreshToken,
       });
       if (!refreshed) throw new ApiError('La session a expiré. Connectez-vous à nouveau.', 401);
+      if (sessionRef.current !== current) {
+        throw new ApiError('La session a changé. Réessayez.', 401);
+      }
       await persistSession(refreshed);
       return refreshed;
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) await persistSession(null);
+      if (error instanceof ApiError && error.status === 401 && sessionRef.current === current) {
+        await persistSession(null);
+      }
       throw error;
     }
   }, [persistSession]);
@@ -66,6 +78,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const signIn = useCallback(async (email: string, password: string) => {
     const next = await authRequest<TokenResponse>(`${AUTH_API_PREFIX}/login`, { email, password });
     if (!next) throw new ApiError('La réponse de connexion est incomplète.', 500);
+    setPasswordChanged(false);
     await persistSession(next);
   }, [persistSession]);
 
@@ -75,7 +88,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [signIn]);
 
   const signOut = useCallback(async () => {
-    const current = session;
+    const current = sessionRef.current;
     await persistSession(null);
     if (!current) return;
     try {
@@ -83,12 +96,21 @@ export function AuthProvider({ children }: PropsWithChildren) {
     } catch {
       // Local credentials are cleared even when the API cannot be reached.
     }
-  }, [persistSession, session]);
+  }, [persistSession]);
+
+  const completePasswordChange = useCallback(async () => {
+    setPasswordChanged(true);
+    await persistSession(null);
+  }, [persistSession]);
+
+  const renew = useCallback(async () => {
+    if (sessionRef.current) await refreshSession(sessionRef.current);
+  }, [refreshSession]);
 
   const request = useCallback(async (path: string, init?: RequestInit) => {
-    if (!session) throw new ApiError('Connectez-vous pour continuer.', 401);
+    let activeSession = sessionRef.current;
+    if (!activeSession) throw new ApiError('Connectez-vous pour continuer.', 401);
 
-    let activeSession = session;
     if (Date.parse(activeSession.accessTokenExpiresAtUtc) <= Date.now() + 30_000) {
       activeSession = await refreshSession(activeSession);
     }
@@ -99,7 +121,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       response = await apiFetch(path, activeSession.accessToken, init);
     }
     return response;
-  }, [refreshSession, session]);
+  }, [refreshSession]);
 
   const accessToken = session?.accessToken ?? null;
   const profile = useMemo(() => {
@@ -119,8 +141,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
     signIn,
     register,
     signOut,
+    renew,
+    completePasswordChange,
+    passwordChanged,
     request,
-  }), [accessToken, isLoading, profile, register, request, signIn, signOut]);
+  }), [accessToken, completePasswordChange, isLoading, passwordChanged, profile, register, renew, request, signIn, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
