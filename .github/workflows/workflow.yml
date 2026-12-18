@@ -4,16 +4,22 @@ on:
   push:
     branches: [main, develop]
   pull_request:
-    branches: [main, develop]
 
 permissions:
   contents: read
 
 jobs:
   verify:
+    name: >-
+      ${{ ((github.ref == 'refs/heads/main' && github.event_name != 'pull_request')
+      || (github.event_name == 'pull_request'
+      && (github.base_ref == 'main' || vars.SONAR_ANALYZE_OTHER_PR_TARGETS == 'true')))
+      && 'SonarQube Quality Gate' || 'Tests et couverture' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -22,3 +28,19 @@ jobs:
         run: npm audit --audit-level=high
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run test:coverage
+      - name: Vérifier le rapport LCOV
+        run: test -s coverage/lcov.info
+      - name: Analyser le code et vérifier le Quality Gate
+        if: >-
+          (github.ref == 'refs/heads/main' && github.event_name != 'pull_request')
+          || (github.event_name == 'pull_request'
+          && (github.base_ref == 'main' || vars.SONAR_ANALYZE_OTHER_PR_TARGETS == 'true'))
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_HOST_URL: https://sonarcloud.io
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >-
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY || format('{0}_{1}', github.repository_owner, github.event.repository.name) }}
