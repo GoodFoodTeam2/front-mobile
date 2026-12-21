@@ -1,8 +1,9 @@
-import React, { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { CartLine, ProductDetail, Restaurant } from '../catalogue/types';
 import { MOCK_RESTAURANTS } from '../catalogue/mockRestaurants';
 import { parseApiError } from '../services/apiClient';
+import { canUseRemoteCart } from './remoteCart';
 
 type CartContextValue = {
   lines: CartLine[];
@@ -19,13 +20,20 @@ type CartContextValue = {
 const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: PropsWithChildren) {
-  const { accessToken, request } = useAuth();
+  const { accessToken: sessionToken, profile, role, request } = useAuth();
+  // Livreur : pas de panier distant (la Commande le refuse). Le panier reste local.
+  const accessToken = canUseRemoteCart(role) ? sessionToken : null;
+  const userId = accessToken ? profile?.sub ?? null : null;
   const [lines, setLines] = useState<CartLine[]>([]);
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
+  // Lu par référence : la lecture du panier ne doit pas être recréée à chaque changement de
+  // restaurant (elle en change elle-même, ce qui relançait l'effet de lecture en boucle).
+  const restaurantRef = useRef(restaurant);
+  restaurantRef.current = restaurant;
 
   const readRemoteCart = useCallback(async () => {
-    if (!accessToken) return;
+    if (!userId) return;
     try {
       const response = await request('/order/v1/cart');
       if (!response.ok) throw await parseApiError(response);
@@ -38,8 +46,8 @@ export function CartProvider({ children }: PropsWithChildren) {
       setLines(cart.items.map((item: any) => ({
         id: String(item.id ?? item.itemId),
         restaurantId: String(cart.restaurantId ?? item.restaurantId ?? ''),
-        restaurantSlug: String(cart.restaurantSlug ?? matchingRestaurant?.slug ?? restaurant?.slug ?? ''),
-        restaurantName: String(cart.restaurantName ?? matchingRestaurant?.name ?? restaurant?.name ?? ''),
+        restaurantSlug: String(cart.restaurantSlug ?? matchingRestaurant?.slug ?? restaurantRef.current?.slug ?? ''),
+        restaurantName: String(cart.restaurantName ?? matchingRestaurant?.name ?? restaurantRef.current?.name ?? ''),
         productId: String(item.productId),
         name: String(item.productName ?? item.name ?? 'Article'),
         quantity: Number(item.quantity ?? 1),
@@ -51,8 +59,9 @@ export function CartProvider({ children }: PropsWithChildren) {
     } catch (error) {
       setSyncError(error instanceof Error ? error.message : 'Le panier distant est indisponible.');
     }
-  }, [accessToken, request, restaurant]);
+  }, [request, userId]);
 
+  // Une lecture par utilisateur connecté, pas à chaque renouvellement du jeton d'accès.
   useEffect(() => { void readRemoteCart(); }, [readRemoteCart]);
 
   const add = useCallback(async (selectedRestaurant: Restaurant, product: ProductDetail, quantity: number, choiceIds: string[]) => {
