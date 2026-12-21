@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MOCK_RESTAURANTS } from '../src/catalogue/mockRestaurants';
-import { canUseRemoteCart, parseRemoteCart, remoteCartUser } from '../src/cart/remoteCart';
+import { applyRemoteCart, canUseRemoteCart, parseRemoteCart, remoteCartUser } from '../src/cart/remoteCart';
 
 const aloha = MOCK_RESTAURANTS.find((item) => item.slug === 'aloha-chartrons')!;
 const autre = MOCK_RESTAURANTS.find((item) => item.slug !== 'aloha-chartrons')!;
@@ -77,5 +77,27 @@ describe('lecture du panier distant', () => {
   it('laisse les noms vides sans restaurant connu', () => {
     const cart = parseRemoteCart({ items: [{ id: 'l', productId: 'p' }] }, null);
     expect(cart?.lines[0]).toMatchObject({ restaurantId: '', restaurantSlug: '', restaurantName: '' });
+  });
+});
+
+describe('application du panier distant à l’écran', () => {
+  it('met à jour les lignes et le restaurant', () => {
+    const setLines = vi.fn();
+    const setRestaurant = vi.fn();
+    expect(applyRemoteCart({ restaurantId: aloha.id, items: [{ id: 'l', productId: 'p' }] }, null, setLines, setRestaurant)).toBe(true);
+    expect(setRestaurant).toHaveBeenCalledWith(aloha);
+    expect(setLines).toHaveBeenCalledWith([expect.objectContaining({ id: 'l', restaurantSlug: aloha.slug })]);
+  });
+
+  it('garde le restaurant courant quand celui du panier est inconnu', () => {
+    const setRestaurant = vi.fn();
+    expect(applyRemoteCart({ items: [{ id: 'l', productId: 'p' }] }, autre, vi.fn(), setRestaurant)).toBe(true);
+    expect(setRestaurant).not.toHaveBeenCalled();
+  });
+
+  it('ne touche à rien si la réponse est invalide', () => {
+    const setLines = vi.fn();
+    expect(applyRemoteCart({ erreur: true }, null, setLines, vi.fn())).toBe(false);
+    expect(setLines).not.toHaveBeenCalled();
   });
 });

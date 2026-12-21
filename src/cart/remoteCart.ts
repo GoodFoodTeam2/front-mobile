@@ -48,3 +48,20 @@ export function parseRemoteCart(cart: any, current: Restaurant | null): RemoteCa
   }));
   return { lines, restaurant };
 }
+
+/**
+ * Applique la réponse du panier distant à l'état de l'écran. Renvoie false si la réponse n'a
+ * pas de liste d'articles (état inchangé).
+ */
+export function applyRemoteCart(
+  response: unknown,
+  current: Restaurant | null,
+  setLines: (lines: CartLine[]) => void,
+  setRestaurant: (restaurant: Restaurant | null) => void,
+): boolean {
+  const cart = parseRemoteCart(response, current);
+  if (!cart) return false;
+  if (cart.restaurant !== undefined) setRestaurant(cart.restaurant);
+  setLines(cart.lines);
+  return true;
+}

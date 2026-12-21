@@ -2,7 +2,7 @@ import React, { createContext, PropsWithChildren, useCallback, useContext, useEf
 import { useAuth } from '../auth/AuthContext';
 import { CartLine, ProductDetail, Restaurant } from '../catalogue/types';
 import { parseApiError } from '../services/apiClient';
-import { canUseRemoteCart, parseRemoteCart, remoteCartUser } from './remoteCart';
+import { applyRemoteCart, canUseRemoteCart, remoteCartUser } from './remoteCart';
 
 type CartContextValue = {
   lines: CartLine[];
@@ -36,11 +36,7 @@ export function CartProvider({ children }: PropsWithChildren) {
     try {
       const response = await request('/order/v1/cart');
       if (!response.ok) throw await parseApiError(response);
-      const cart = parseRemoteCart(await response.json(), restaurantRef.current);
-      if (!cart) return;
-      if (cart.restaurant !== undefined) setRestaurant(cart.restaurant);
-      setLines(cart.lines);
-      setSyncError(null);
+      if (applyRemoteCart(await response.json(), restaurantRef.current, setLines, setRestaurant)) setSyncError(null);
     } catch (error) {
       setSyncError(error instanceof Error ? error.message : 'Le panier distant est indisponible.');
     }
