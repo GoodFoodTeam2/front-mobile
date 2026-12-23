@@ -1,15 +1,16 @@
+import { vi, type Mock } from 'vitest';
 import * as Location from 'expo-location';
 import { Platform } from 'react-native';
 import { destinationQuery, geocodeDestination } from './geocodeDestination';
 
-const geocode = Location.geocodeAsync as jest.Mock;
-const getPermission = Location.getForegroundPermissionsAsync as jest.Mock;
-const requestPermission = Location.requestForegroundPermissionsAsync as jest.Mock;
+const geocode = Location.geocodeAsync as Mock;
+const getPermission = Location.getForegroundPermissionsAsync as Mock;
+const requestPermission = Location.requestForegroundPermissionsAsync as Mock;
 
 const setPlatform = (os: string) => Object.defineProperty(Platform, 'OS', { configurable: true, get: () => os });
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  vi.clearAllMocks();
   setPlatform('ios');
 });
 
@@ -60,14 +61,14 @@ describe('geocodeDestination', () => {
   });
 
   it('abandonne après 3 secondes sans réponse', async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     geocode.mockReturnValue(new Promise(() => undefined));
 
     const result = geocodeDestination('adresse');
-    await jest.advanceTimersByTimeAsync(3_000);
+    await vi.advanceTimersByTimeAsync(3_000);
 
     await expect(result).resolves.toBeNull();
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   describe('sur Android', () => {

@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { Linking } from 'react-native';
 import { call, canRelease, errorText, formatDateTime, formatTime, isFinished, openDirections } from './format';
 
@@ -21,7 +22,7 @@ describe('états de la course', () => {
 
 describe('liens externes', () => {
   beforeEach(() => {
-    jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    vi.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   });
 
   it('ouvre l’itinéraire vers l’adresse encodée', () => {

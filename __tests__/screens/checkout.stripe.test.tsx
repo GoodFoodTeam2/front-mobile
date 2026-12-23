@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { router } from 'expo-router';
 import React from 'react';
 import { MOCK_RESTAURANTS } from '../../src/catalogue/mockRestaurants';
@@ -9,15 +10,15 @@ import { makeToken } from '../../src/test/session';
 process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY = 'pk_test_ci';
 
 const mockRestaurant = MOCK_RESTAURANTS[0];
-const mockRequest = jest.fn();
-const mockInit = jest.fn();
-const mockPresent = jest.fn();
+const mockRequest = vi.fn();
+const mockInit = vi.fn();
+const mockPresent = vi.fn();
 
-jest.mock('../../src/auth/AuthContext', () => ({
+vi.mock('../../src/auth/AuthContext', () => ({
   useAuth: () => ({ accessToken: mockToken(), request: mockRequest }),
 }));
-jest.mock('../../src/cart/CartContext', () => ({
-  ...jest.requireActual('../../src/cart/CartContext'),
+vi.mock('../../src/cart/CartContext', async () => ({
+  ...(await vi.importActual<object>('../../src/cart/CartContext')),
   useCart: () => ({
     lines: [
       {
@@ -38,12 +39,12 @@ jest.mock('../../src/cart/CartContext', () => ({
     syncError: null,
   }),
 }));
-jest.mock('@stripe/stripe-react-native', () => ({
+vi.mock('@stripe/stripe-react-native', () => ({
   useStripe: () => ({ initPaymentSheet: mockInit, presentPaymentSheet: mockPresent }),
 }));
-jest.mock('../../src/delivery/geocodeDestination', () => ({
-  ...jest.requireActual('../../src/delivery/geocodeDestination'),
-  geocodeDestination: jest.fn().mockResolvedValue(null),
+vi.mock('../../src/delivery/geocodeDestination', async () => ({
+  ...(await vi.importActual<object>('../../src/delivery/geocodeDestination')),
+  geocodeDestination: vi.fn().mockResolvedValue(null),
 }));
 
 const mockToken = () => makeToken();
@@ -51,25 +52,25 @@ const slot = { startsAt: '2026-12-18T12:00:00Z', endsAt: '2026-12-18T12:30:00Z' 
 const stripePending = reply({ status: 201, body: { provider: 'stripe', status: 'pending', clientSecret: 'secret' } });
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  vi.clearAllMocks();
   mockRequest.mockReset();
   mockInit.mockResolvedValue({});
   mockPresent.mockResolvedValue({});
-  global.fetch = jest.fn().mockResolvedValue(reply({ body: { slots: [slot] } })) as unknown as typeof fetch;
+  global.fetch = vi.fn().mockResolvedValue(reply({ body: { slots: [slot] } })) as unknown as typeof fetch;
 });
 
 async function placeOrder(orderId: string, number: string, payment = stripePending) {
   mockRequest
     .mockResolvedValueOnce(reply({ status: 201, body: { id: orderId, orderNumber: number, grandTotalCents: 2099 } }))
     .mockResolvedValueOnce(payment);
-  const CheckoutScreen = (require('../../app/(app)/checkout') as { default: React.ComponentType }).default;
+  const CheckoutScreen = (await import('../../app/(app)/checkout')).default;
   await render(<CheckoutScreen />);
-  await fireEvent.press(await screen.findByText(/–/));
-  await fireEvent.changeText(screen.getByLabelText('Téléphone (format international)'), '+33612345678');
-  await fireEvent.changeText(screen.getByLabelText('Adresse'), '9 rue du Taur');
-  await fireEvent.changeText(screen.getByLabelText('Code postal'), '31000');
-  await fireEvent.changeText(screen.getByLabelText('Ville'), 'Toulouse');
-  await fireEvent.press(screen.getByRole('button', { name: /Commander et payer/ }));
+  await fireEvent.click(await screen.findByText(/–/));
+  await fireEvent.change(screen.getByLabelText('Téléphone (format international)'), { target: { value: '+33612345678' } });
+  await fireEvent.change(screen.getByLabelText('Adresse'), { target: { value: '9 rue du Taur' } });
+  await fireEvent.change(screen.getByLabelText('Code postal'), { target: { value: '31000' } });
+  await fireEvent.change(screen.getByLabelText('Ville'), { target: { value: 'Toulouse' } });
+  await fireEvent.click(screen.getByRole('button', { name: /Commander et payer/ }));
 }
 
 describe('paiement par carte', () => {
@@ -94,7 +95,7 @@ describe('paiement par carte', () => {
     mockPresent.mockResolvedValue({ error: { code: 'Failed', message: 'Carte refusée' } });
     await placeOrder('o3', 'GF-3');
 
-    expect(await screen.findByText(/Carte refusée.*GF-3/)).toBeOnTheScreen();
+    expect(await screen.findByText(/Carte refusée.*GF-3/)).toBeInTheDocument();
     expect(router.replace).not.toHaveBeenCalled();
   });
 
@@ -102,7 +103,7 @@ describe('paiement par carte', () => {
     mockInit.mockResolvedValue({ error: { message: 'Initialisation impossible' } });
     await placeOrder('o4', 'GF-4');
 
-    expect(await screen.findByText(/Initialisation impossible.*GF-4/)).toBeOnTheScreen();
+    expect(await screen.findByText(/Initialisation impossible.*GF-4/)).toBeInTheDocument();
     expect(mockPresent).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { router } from 'expo-router';
 import React from 'react';
 import CheckoutScreen from '../../app/(app)/checkout';
@@ -8,14 +9,14 @@ import { reply } from '../../src/test/fetch';
 import { makeToken } from '../../src/test/session';
 
 const mockRestaurant = MOCK_RESTAURANTS[0];
-const mockRequest = jest.fn();
+const mockRequest = vi.fn();
 let mockCart: { lines: CartLine[]; syncError: string | null };
 
-jest.mock('../../src/auth/AuthContext', () => ({
+vi.mock('../../src/auth/AuthContext', () => ({
   useAuth: () => ({ accessToken: mockToken(), request: mockRequest }),
 }));
-jest.mock('../../src/cart/CartContext', () => ({
-  ...jest.requireActual('../../src/cart/CartContext'),
+vi.mock('../../src/cart/CartContext', async () => ({
+  ...(await vi.importActual<object>('../../src/cart/CartContext')),
   useCart: () => ({
     lines: mockCart.lines,
     itemsTotalCents: mockCart.lines.reduce((total, line) => total + line.unitPriceCents * line.quantity, 0),
@@ -23,12 +24,12 @@ jest.mock('../../src/cart/CartContext', () => ({
     syncError: mockCart.syncError,
   }),
 }));
-jest.mock('@stripe/stripe-react-native', () => ({
-  useStripe: () => ({ initPaymentSheet: jest.fn(), presentPaymentSheet: jest.fn() }),
+vi.mock('@stripe/stripe-react-native', () => ({
+  useStripe: () => ({ initPaymentSheet: vi.fn(), presentPaymentSheet: vi.fn() }),
 }));
-jest.mock('../../src/delivery/geocodeDestination', () => ({
-  ...jest.requireActual('../../src/delivery/geocodeDestination'),
-  geocodeDestination: jest.fn().mockResolvedValue({ latitude: 43.6, longitude: 1.44 }),
+vi.mock('../../src/delivery/geocodeDestination', async () => ({
+  ...(await vi.importActual<object>('../../src/delivery/geocodeDestination')),
+  geocodeDestination: vi.fn().mockResolvedValue({ latitude: 43.6, longitude: 1.44 }),
 }));
 
 const mockToken = () => makeToken();
@@ -48,32 +49,32 @@ const line: CartLine = {
 };
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  vi.clearAllMocks();
   mockCart = { lines: [line], syncError: null };
-  global.fetch = jest.fn().mockResolvedValue(reply({ body: { slots: [slot] } })) as unknown as typeof fetch;
+  global.fetch = vi.fn().mockResolvedValue(reply({ body: { slots: [slot] } })) as unknown as typeof fetch;
 });
 
 const field = (label: string) => screen.getByLabelText(label);
 const orderButton = () => screen.getByRole('button', { name: /Commander et payer/ });
 
 async function fillForm({ phone = '+33612345678', postalCode = '31000' } = {}) {
-  await fireEvent.changeText(field('Téléphone (format international)'), phone);
-  await fireEvent.changeText(field('Adresse'), ' 9 rue du Taur ');
-  await fireEvent.changeText(field('Code postal'), postalCode);
-  await fireEvent.changeText(field('Ville'), 'Toulouse');
+  await fireEvent.change(field('Téléphone (format international)'), { target: { value: phone } });
+  await fireEvent.change(field('Adresse'), { target: { value: ' 9 rue du Taur ' } });
+  await fireEvent.change(field('Code postal'), { target: { value: postalCode } });
+  await fireEvent.change(field('Ville'), { target: { value: 'Toulouse' } });
 }
 
 async function renderWithSlot() {
   await render(<CheckoutScreen />);
-  await fireEvent.press(await screen.findByText(/–/));
+  await fireEvent.click(await screen.findByText(/–/));
 }
 
 describe('écran de commande', () => {
   it('préremplit l’identité depuis le jeton', async () => {
     await render(<CheckoutScreen />);
 
-    expect(field('Prénom').props.value).toBe('Cécile');
-    expect(field('Adresse e-mail').props.value).toBe('cecile@goodfood.fr');
+    expect(field('Prénom')).toHaveValue('Cécile');
+    expect(field('Adresse e-mail')).toHaveValue('cecile@goodfood.fr');
   });
 
   it('désactive la commande tant qu’aucun créneau n’est choisi', async () => {
@@ -84,18 +85,18 @@ describe('écran de commande', () => {
   });
 
   it('affiche l’absence de créneau et l’erreur du service Livraison', async () => {
-    global.fetch = jest.fn().mockResolvedValue(reply({ status: 503, body: { detail: 'Créneaux indisponibles' } })) as unknown as typeof fetch;
+    global.fetch = vi.fn().mockResolvedValue(reply({ status: 503, body: { detail: 'Créneaux indisponibles' } })) as unknown as typeof fetch;
 
     await render(<CheckoutScreen />);
 
-    expect(await screen.findByText('Créneaux indisponibles')).toBeOnTheScreen();
+    expect(await screen.findByText('Créneaux indisponibles')).toBeInTheDocument();
   });
 
   it('refuse un téléphone qui n’est pas au format international', async () => {
     await renderWithSlot();
     await fillForm({ phone: '0612345678' });
 
-    await fireEvent.press(orderButton());
+    await fireEvent.click(orderButton());
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/format international/);
     expect(mockRequest).not.toHaveBeenCalled();
@@ -105,9 +106,9 @@ describe('écran de commande', () => {
     await renderWithSlot();
     await fillForm({ postalCode: '!!' });
 
-    await fireEvent.press(orderButton());
+    await fireEvent.click(orderButton());
 
-    expect(await screen.findByText('Saisissez un code postal valide.')).toBeOnTheScreen();
+    expect(await screen.findByText('Saisissez un code postal valide.')).toBeInTheDocument();
     expect(mockRequest).not.toHaveBeenCalled();
   });
 
@@ -116,9 +117,9 @@ describe('écran de commande', () => {
     await renderWithSlot();
     await fillForm();
 
-    await fireEvent.press(orderButton());
+    await fireEvent.click(orderButton());
 
-    expect(await screen.findByText(/pas synchronisé/)).toBeOnTheScreen();
+    expect(await screen.findByText(/pas synchronisé/)).toBeInTheDocument();
     expect(mockRequest).not.toHaveBeenCalled();
   });
 
@@ -129,7 +130,7 @@ describe('écran de commande', () => {
     await renderWithSlot();
     await fillForm();
 
-    await fireEvent.press(orderButton());
+    await fireEvent.click(orderButton());
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/orders/o1'));
     const [path, init] = mockRequest.mock.calls[0];
@@ -146,9 +147,9 @@ describe('écran de commande', () => {
     await renderWithSlot();
     await fillForm();
 
-    await fireEvent.press(orderButton());
+    await fireEvent.click(orderButton());
 
-    expect(await screen.findByText('Restaurant fermé')).toBeOnTheScreen();
+    expect(await screen.findByText('Restaurant fermé')).toBeInTheDocument();
     expect(mockRequest).toHaveBeenCalledTimes(1);
     expect(router.replace).not.toHaveBeenCalled();
   });
@@ -160,9 +161,9 @@ describe('écran de commande', () => {
     await renderWithSlot();
     await fillForm();
 
-    await fireEvent.press(orderButton());
+    await fireEvent.click(orderButton());
 
-    expect(await screen.findByText(/Le paiement a été refusé\. Votre commande GF-2 a été créée/)).toBeOnTheScreen();
+    expect(await screen.findByText(/Le paiement a été refusé\. Votre commande GF-2 a été créée/)).toBeInTheDocument();
     expect(router.replace).not.toHaveBeenCalled();
   });
 
@@ -173,17 +174,17 @@ describe('écran de commande', () => {
     await renderWithSlot();
     await fillForm();
 
-    await fireEvent.press(orderButton());
+    await fireEvent.click(orderButton());
 
-    expect(await screen.findByText(/paiement par carte n’est pas configuré.*GF-3/)).toBeOnTheScreen();
+    expect(await screen.findByText(/paiement par carte n’est pas configuré.*GF-3/)).toBeInTheDocument();
   });
 
   it('localise l’adresse à la demande', async () => {
     await render(<CheckoutScreen />);
     await fillForm();
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Localiser l’adresse de livraison' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Localiser l’adresse de livraison' }));
 
-    expect(await screen.findByText('Destination localisée.')).toBeOnTheScreen();
+    expect(await screen.findByText('Destination localisée.')).toBeInTheDocument();
   });
 });

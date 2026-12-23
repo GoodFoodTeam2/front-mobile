@@ -1,10 +1,11 @@
-import { renderHook, waitFor } from '@testing-library/react-native';
+import { vi } from 'vitest';
+import { renderHook, waitFor } from '@testing-library/react';
 import { reply } from '../test/fetch';
 import { useRestaurant } from './hooks';
 
 describe('useRestaurant', () => {
   it('charge le restaurant demandé', async () => {
-    global.fetch = jest
+    global.fetch = vi
       .fn()
       .mockResolvedValue(reply({ body: { id: 'hook-1', name: 'Smash', address: { city: 'T', latitude: 1, longitude: 2 } } })) as unknown as typeof fetch;
 
@@ -14,7 +15,7 @@ describe('useRestaurant', () => {
   });
 
   it('ne garde pas le restaurant précédent quand l’identifiant change', async () => {
-    global.fetch = jest.fn().mockImplementation((url: string) =>
+    global.fetch = vi.fn().mockImplementation((url: string) =>
       Promise.resolve(
         url.endsWith('hook-2')
           ? reply({ body: { id: 'hook-2', name: 'Deux', address: { city: 'T', latitude: 1, longitude: 2 } } })

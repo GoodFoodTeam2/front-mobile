@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react-native';
+import { vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
 import React from 'react';
 import CartScreen from '../../app/(app)/cart';
 import CheckoutScreen from '../../app/(app)/checkout';
@@ -9,11 +10,11 @@ import { reply } from '../../src/test/fetch';
 
 const mockRestaurant = MOCK_RESTAURANTS[0];
 
-jest.mock('../../src/auth/AuthContext', () => ({
-  useAuth: () => ({ accessToken: null, request: jest.fn(), signIn: jest.fn(), register: jest.fn(), passwordChanged: false }),
+vi.mock('../../src/auth/AuthContext', () => ({
+  useAuth: () => ({ accessToken: null, request: vi.fn(), signIn: vi.fn(), register: vi.fn(), passwordChanged: false }),
 }));
-jest.mock('../../src/cart/CartContext', () => ({
-  ...jest.requireActual('../../src/cart/CartContext'),
+vi.mock('../../src/cart/CartContext', async () => ({
+  ...(await vi.importActual<object>('../../src/cart/CartContext')),
   useCart: () => ({
     lines: [
       {
@@ -33,16 +34,16 @@ jest.mock('../../src/cart/CartContext', () => ({
     itemsTotalCents: 2500,
     restaurant: mockRestaurant,
     syncError: null,
-    setQuantity: jest.fn(),
-    remove: jest.fn(),
+    setQuantity: vi.fn(),
+    remove: vi.fn(),
   }),
 }));
-jest.mock('@stripe/stripe-react-native', () => ({
-  useStripe: () => ({ initPaymentSheet: jest.fn(), presentPaymentSheet: jest.fn() }),
+vi.mock('@stripe/stripe-react-native', () => ({
+  useStripe: () => ({ initPaymentSheet: vi.fn(), presentPaymentSheet: vi.fn() }),
 }));
 
 beforeEach(() => {
-  global.fetch = jest.fn().mockResolvedValue(reply({ status: 404 })) as unknown as typeof fetch;
+  global.fetch = vi.fn().mockResolvedValue(reply({ status: 404 })) as unknown as typeof fetch;
 });
 
 const screens: [string, React.ComponentType, number][] = [

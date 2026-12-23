@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 type Reply = { status?: number; body?: unknown };
 
 export function reply({ status = 200, body }: Reply = {}): Response {
@@ -9,7 +10,7 @@ export function reply({ status = 200, body }: Reply = {}): Response {
 }
 
 export function mockFetch(...replies: (Reply | Error)[]) {
-  const fetchMock = jest.fn();
+  const fetchMock = vi.fn();
   for (const next of replies) {
     if (next instanceof Error) fetchMock.mockRejectedValueOnce(next);
     else fetchMock.mockResolvedValueOnce(reply(next));

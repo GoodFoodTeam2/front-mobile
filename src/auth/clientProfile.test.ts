@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { reply } from '../test/fetch';
 import { changeClientPassword, fetchClientProfile, updateClientProfile } from './clientProfile';
 
@@ -5,7 +6,7 @@ const profile = { id: 'u1', email: 'a@b.fr', firstName: 'Cécile', lastName: 'Ve
 
 describe('profil client', () => {
   it('lit le profil avec le signal d’annulation', async () => {
-    const request = jest.fn().mockResolvedValue(reply({ body: profile }));
+    const request = vi.fn().mockResolvedValue(reply({ body: profile }));
     const signal = new AbortController().signal;
 
     await expect(fetchClientProfile(request, signal)).resolves.toEqual(profile);
@@ -13,13 +14,13 @@ describe('profil client', () => {
   });
 
   it('lève l’erreur de l’API quand la lecture échoue', async () => {
-    const request = jest.fn().mockResolvedValue(reply({ status: 404, body: { detail: 'Profil introuvable' } }));
+    const request = vi.fn().mockResolvedValue(reply({ status: 404, body: { detail: 'Profil introuvable' } }));
 
     await expect(fetchClientProfile(request, new AbortController().signal)).rejects.toThrow('Profil introuvable');
   });
 
   it('met à jour le nom en PATCH', async () => {
-    const request = jest.fn().mockResolvedValue(reply({ body: profile }));
+    const request = vi.fn().mockResolvedValue(reply({ body: profile }));
 
     await updateClientProfile(request, { firstName: 'Cécile', lastName: 'Vexe' });
 
@@ -29,13 +30,13 @@ describe('profil client', () => {
   });
 
   it('refuse une mise à jour invalide', async () => {
-    const request = jest.fn().mockResolvedValue(reply({ status: 400, body: { errors: { firstName: ['Prénom requis'] } } }));
+    const request = vi.fn().mockResolvedValue(reply({ status: 400, body: { errors: { firstName: ['Prénom requis'] } } }));
 
     await expect(updateClientProfile(request, { firstName: '', lastName: 'Vexe' })).rejects.toThrow('Prénom requis');
   });
 
   it('change le mot de passe en PUT', async () => {
-    const request = jest.fn().mockResolvedValue(reply({ status: 204 }));
+    const request = vi.fn().mockResolvedValue(reply({ status: 204 }));
 
     await changeClientPassword(request, 'ancien', 'nouveau');
 
@@ -46,7 +47,7 @@ describe('profil client', () => {
   });
 
   it('refuse un mot de passe actuel incorrect', async () => {
-    const request = jest.fn().mockResolvedValue(reply({ status: 400, body: { detail: 'Mot de passe actuel incorrect' } }));
+    const request = vi.fn().mockResolvedValue(reply({ status: 400, body: { detail: 'Mot de passe actuel incorrect' } }));
 
     await expect(changeClientPassword(request, 'faux', 'nouveau')).rejects.toThrow('incorrect');
   });

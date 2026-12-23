@@ -1,25 +1,26 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { router } from 'expo-router';
 import React from 'react';
 import RegisterScreen from '../../app/(auth)/register';
 
-const mockRegister = jest.fn();
+const mockRegister = vi.fn();
 
-jest.mock('../../src/auth/AuthContext', () => ({
+vi.mock('../../src/auth/AuthContext', () => ({
   useAuth: () => ({ register: mockRegister }),
 }));
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => vi.clearAllMocks());
 
 async function fill(password: string, confirmation = password) {
-  await fireEvent.changeText(screen.getByLabelText('Prénom'), ' Cécile ');
-  await fireEvent.changeText(screen.getByLabelText('Nom'), 'Vexe');
-  await fireEvent.changeText(screen.getByLabelText('Adresse e-mail'), 'cecile@goodfood.fr');
-  await fireEvent.changeText(screen.getByLabelText('Mot de passe (12 caractères minimum)'), password);
-  await fireEvent.changeText(screen.getByLabelText('Confirmer le mot de passe'), confirmation);
+  await fireEvent.change(screen.getByLabelText('Prénom'), { target: { value: ' Cécile ' } });
+  await fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'Vexe' } });
+  await fireEvent.change(screen.getByLabelText('Adresse e-mail'), { target: { value: 'cecile@goodfood.fr' } });
+  await fireEvent.change(screen.getByLabelText('Mot de passe (12 caractères minimum)'), { target: { value: password } });
+  await fireEvent.change(screen.getByLabelText('Confirmer le mot de passe'), { target: { value: confirmation } });
 }
 
-const submit = () => fireEvent.press(screen.getByRole('button', { name: 'Créer mon compte' }));
+const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Créer mon compte' }));
 
 describe('écran d’inscription', () => {
   it('désactive l’inscription tant que le formulaire est incomplet', async () => {

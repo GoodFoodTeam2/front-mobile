@@ -6,6 +6,7 @@ node_modules/
 # Expo
 .expo/
 dist/
+coverage/
 web-build/
 expo-env.d.ts
 
@@ -42,6 +43,3 @@ yarn-error.*
 # generated native folders
 /ios
 /android
-
-# tests
-coverage/

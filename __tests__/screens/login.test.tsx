@@ -1,23 +1,24 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { router } from 'expo-router';
 import React from 'react';
 import LoginScreen from '../../app/(auth)/login';
 
-const mockSignIn = jest.fn();
+const mockSignIn = vi.fn();
 let mockPasswordChanged = false;
 
-jest.mock('../../src/auth/AuthContext', () => ({
+vi.mock('../../src/auth/AuthContext', () => ({
   useAuth: () => ({ signIn: mockSignIn, passwordChanged: mockPasswordChanged }),
 }));
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  vi.clearAllMocks();
   mockPasswordChanged = false;
 });
 
 async function fill(email: string, password: string) {
-  await fireEvent.changeText(screen.getByLabelText('Adresse e-mail'), email);
-  await fireEvent.changeText(screen.getByLabelText('Mot de passe'), password);
+  await fireEvent.change(screen.getByLabelText('Adresse e-mail'), { target: { value: email } });
+  await fireEvent.change(screen.getByLabelText('Mot de passe'), { target: { value: password } });
 }
 
 describe('écran de connexion', () => {
@@ -34,7 +35,7 @@ describe('écran de connexion', () => {
     await render(<LoginScreen />);
     await fill('  cecile@goodfood.fr ', 'secret');
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Se connecter' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Se connecter' }));
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'));
     expect(mockSignIn).toHaveBeenCalledWith('cecile@goodfood.fr', 'secret');
@@ -45,7 +46,7 @@ describe('écran de connexion', () => {
     await render(<LoginScreen />);
     await fill('a@b.fr', 'mauvais');
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Se connecter' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Se connecter' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/Identifiants invalides/);
     expect(router.replace).not.toHaveBeenCalled();
@@ -56,22 +57,22 @@ describe('écran de connexion', () => {
     await render(<LoginScreen />);
     await fill('a@b.fr', 'x');
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Se connecter' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Se connecter' }));
 
-    expect(await screen.findByText('Connexion impossible. Réessayez.')).toBeOnTheScreen();
+    expect(await screen.findByText('Connexion impossible. Réessayez.')).toBeInTheDocument();
   });
 
   it('confirme un changement de mot de passe', async () => {
     mockPasswordChanged = true;
     await render(<LoginScreen />);
 
-    expect(screen.getByText('Mot de passe modifié. Reconnectez-vous.')).toBeOnTheScreen();
+    expect(screen.getByText('Mot de passe modifié. Reconnectez-vous.')).toBeInTheDocument();
   });
 
   it('mène à l’oubli de mot de passe', async () => {
     await render(<LoginScreen />);
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Mot de passe oublié ?' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Mot de passe oublié ?' }));
 
     expect(router.push).toHaveBeenCalledWith('/forgot-password');
   });
@@ -79,6 +80,6 @@ describe('écran de connexion', () => {
   it('masque la saisie du mot de passe', async () => {
     await render(<LoginScreen />);
 
-    expect(screen.getByLabelText('Mot de passe').props.secureTextEntry).toBe(true);
+    expect(screen.getByLabelText('Mot de passe')).toHaveAttribute('type', 'password');
   });
 });

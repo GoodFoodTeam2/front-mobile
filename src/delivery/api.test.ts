@@ -1,16 +1,17 @@
+import { vi } from 'vitest';
 import { reply } from '../test/fetch';
 import { deliveryDate, deliveryLabel, deliveryRequest } from './api';
 
 describe('deliveryRequest', () => {
   it('appelle la route des livraisons et renvoie le JSON', async () => {
-    const request = jest.fn().mockResolvedValue(reply({ body: { items: [] } }));
+    const request = vi.fn().mockResolvedValue(reply({ body: { items: [] } }));
 
     await expect(deliveryRequest(request, '/available?page=1')).resolves.toEqual({ items: [] });
     expect(request).toHaveBeenCalledWith('/delivery/v1/deliveries/available?page=1', undefined);
   });
 
   it('lève l’erreur de l’API pour un refus', async () => {
-    const request = jest.fn().mockResolvedValue(reply({ status: 403, body: { detail: 'Réservé aux livreurs' } }));
+    const request = vi.fn().mockResolvedValue(reply({ status: 403, body: { detail: 'Réservé aux livreurs' } }));
 
     await expect(deliveryRequest(request, '/available')).rejects.toMatchObject({ status: 403 });
   });

@@ -1,15 +1,22 @@
-import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { vi } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import React from 'react';
 import { MOCK_RESTAURANTS } from '../catalogue/mockRestaurants';
 import { ProductDetail } from '../catalogue/types';
 import { reply } from '../test/fetch';
 import { CartProvider, formatPrice, useCart } from './CartContext';
 
-const mockRequest = jest.fn();
+const mockRequest = vi.fn();
 let mockToken: string | null = null;
+let mockRole: string | null = null;
 
-jest.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ accessToken: mockToken, request: mockRequest }),
+vi.mock('../auth/AuthContext', () => ({
+  useAuth: () => ({
+    accessToken: mockToken,
+    role: mockToken ? mockRole : null,
+    profile: mockToken ? { sub: 'user-1' } : null,
+    request: mockRequest,
+  }),
 }));
 
 const [smash, comptoir] = MOCK_RESTAURANTS;
@@ -40,14 +47,15 @@ const mount = () => renderHook(() => useCart(), { wrapper });
 
 beforeEach(() => {
   mockToken = null;
+  mockRole = 'client';
   mockRequest.mockReset();
 });
 
 describe('CartProvider hors connexion', () => {
   it('refuse useCart hors du fournisseur', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    await expect(renderHook(() => useCart())).rejects.toThrow('CartProvider');
+    expect(() => renderHook(() => useCart())).toThrow('CartProvider');
   });
 
   it('ajoute un produit avec le prix de ses options', async () => {
@@ -173,6 +181,16 @@ describe('CartProvider connecté', () => {
     expect(result.current.syncError).toBeNull();
   });
 
+  it('ne lit pas le panier du serveur pour un livreur', async () => {
+    mockRole = 'Courier';
+
+    const { result } = await mount();
+    await act(() => result.current.add(smash, burger, 1, []));
+
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(result.current.lines).toHaveLength(1);
+  });
+
   it('libère le restaurant quand le panier du serveur est vide', async () => {
     mockRequest.mockResolvedValue(reply({ body: { restaurantId: smash.id, items: [] } }));
 
@@ -201,7 +219,7 @@ describe('CartProvider connecté', () => {
     await act(() => result.current.add(smash, burger, 2, ['ch1']));
 
     const post = mockRequest.mock.calls.find(([path]) => path === '/order/v1/cart/items');
-    expect(JSON.parse(post[1].body)).toEqual({ restaurantId: smash.id, productId: 'p1', quantity: 2, choiceIds: ['ch1'] });
+    expect(JSON.parse(post![1].body)).toEqual({ restaurantId: smash.id, productId: 'p1', quantity: 2, choiceIds: ['ch1'] });
     await waitFor(() => expect(result.current.lines[0].id).toBe('l1'));
   });
 

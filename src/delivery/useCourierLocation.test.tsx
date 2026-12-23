@@ -1,41 +1,42 @@
-import { act, renderHook } from '@testing-library/react-native';
+import { vi, type Mock } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
 import * as Location from 'expo-location';
 import { AppState } from 'react-native';
 import { reply } from '../test/fetch';
 import { useCourierLocation } from './useCourierLocation';
 
-const getPermission = Location.getForegroundPermissionsAsync as jest.Mock;
-const requestPermission = Location.requestForegroundPermissionsAsync as jest.Mock;
-const watch = Location.watchPositionAsync as jest.Mock;
+const getPermission = Location.getForegroundPermissionsAsync as Mock;
+const requestPermission = Location.requestForegroundPermissionsAsync as Mock;
+const watch = Location.watchPositionAsync as Mock;
 
 let onPosition: (position: unknown) => void;
 let onWatchError: () => void;
-const removeWatcher = jest.fn();
+const removeWatcher = vi.fn();
 
 const position = (timestamp = Date.now()) => ({ coords: { latitude: 43.6, longitude: 1.44 }, timestamp });
 
-async function mount(request = jest.fn().mockResolvedValue(reply({ status: 204 })), path: string | null = '/d1') {
+async function mount(request = vi.fn().mockResolvedValue(reply({ status: 204 })), path: string | null = '/d1') {
   const hook = await renderHook(() => useCourierLocation(path, request));
   await act(async () => undefined);
   return { ...hook, request };
 }
 
 beforeEach(() => {
-  jest.useFakeTimers();
-  jest.clearAllMocks();
+  vi.useFakeTimers();
+  vi.clearAllMocks();
   getPermission.mockResolvedValue({ granted: true });
   watch.mockImplementation((_options: unknown, positionCallback: typeof onPosition, errorCallback: typeof onWatchError) => {
     onPosition = positionCallback;
     onWatchError = errorCallback;
     return Promise.resolve({ remove: removeWatcher });
   });
-  jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() } as never);
+  vi.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: vi.fn() } as never);
   Object.defineProperty(AppState, 'currentState', { configurable: true, value: 'active' });
 });
 
 afterEach(() => {
-  jest.useRealTimers();
-  jest.restoreAllMocks();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe('useCourierLocation', () => {
@@ -75,7 +76,7 @@ describe('useCourierLocation', () => {
     await act(async () => onPosition(position()));
     expect(request).toHaveBeenCalledTimes(1);
 
-    await act(() => jest.advanceTimersByTimeAsync(5_000));
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
     await act(async () => onPosition(position()));
     expect(request).toHaveBeenCalledTimes(2);
   });
@@ -89,7 +90,7 @@ describe('useCourierLocation', () => {
   });
 
   it.each([401, 403, 404, 409])('arrête le suivi quand l’API répond %i', async (status) => {
-    const request = jest.fn().mockResolvedValue(reply({ status, body: { detail: 'Course terminée' } }));
+    const request = vi.fn().mockResolvedValue(reply({ status, body: { detail: 'Course terminée' } }));
     const { result } = await mount(request);
 
     await act(async () => onPosition(position()));
@@ -99,7 +100,7 @@ describe('useCourierLocation', () => {
   });
 
   it('signale un problème réseau sans arrêter le suivi', async () => {
-    const request = jest.fn().mockRejectedValue(new Error('réseau coupé'));
+    const request = vi.fn().mockRejectedValue(new Error('réseau coupé'));
     const { result } = await mount(request);
 
     await act(async () => onPosition(position()));
@@ -109,7 +110,7 @@ describe('useCourierLocation', () => {
   });
 
   it('signale une erreur serveur comme un problème réseau', async () => {
-    const request = jest.fn().mockResolvedValue(reply({ status: 500 }));
+    const request = vi.fn().mockResolvedValue(reply({ status: 500 }));
     const { result } = await mount(request);
 
     await act(async () => onPosition(position()));
@@ -120,7 +121,7 @@ describe('useCourierLocation', () => {
   it('signale l’absence de signal GPS après 30 secondes', async () => {
     const { result } = await mount();
 
-    await act(() => jest.advanceTimersByTimeAsync(30_000));
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
 
     expect(result.current.status).toBe('signal');
   });
@@ -195,7 +196,7 @@ describe('useCourierLocation', () => {
 
   it('ignore la réponse d’une position envoyée juste avant le démontage', async () => {
     let resolveRequest!: (response: Response) => void;
-    const request = jest.fn().mockReturnValue(new Promise((resolve) => (resolveRequest = resolve)));
+    const request = vi.fn().mockReturnValue(new Promise((resolve) => (resolveRequest = resolve)));
     const { result, unmount } = await mount(request);
     await act(async () => onPosition(position()));
 
@@ -207,9 +208,9 @@ describe('useCourierLocation', () => {
 
   it('relance le suivi quand l’application revient au premier plan', async () => {
     let lifecycle!: (state: string) => void;
-    (AppState.addEventListener as jest.Mock).mockImplementation((_: string, listener: (state: string) => void) => {
+    (AppState.addEventListener as Mock).mockImplementation((_: string, listener: (state: string) => void) => {
       lifecycle = listener;
-      return { remove: jest.fn() };
+      return { remove: vi.fn() };
     });
     await mount();
 

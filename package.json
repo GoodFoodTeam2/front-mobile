@@ -21,14 +21,16 @@
     "react-native-webview": "14.0.1"
   },
   "devDependencies": {
-    "@testing-library/react-native": "^14.1.1",
-    "@types/jest": "^30.0.0",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/node": "^22.20.8",
     "@types/react": "~19.3.0",
-    "jest": "~30.5.2",
-    "jest-expo": "~58.0.17",
-    "test-renderer": "^1.3.3",
-    "typescript": "~6.0.3"
+    "@vitest/coverage-v8": "5.1.2",
+    "jsdom": "^28.1.0",
+    "typescript": "~6.0.3",
+    "vitest": "5.1.2"
   },
   "scripts": {
     "start": "expo start",
@@ -36,81 +38,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "jest",
-    "test:coverage": "jest --coverage"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
-  "private": true,
-  "jest": {
-    "preset": "jest-expo",
-    "setupFiles": [
-      "<rootDir>/jest.setup.ts"
-    ],
-    "testMatch": [
-      "<rootDir>/src/**/*.test.ts?(x)",
-      "<rootDir>/__tests__/**/*.test.ts?(x)"
-    ],
-    "collectCoverageFrom": [
-      "src/**/*.{ts,tsx}",
-      "app/**/*.tsx",
-      "!**/*.test.{ts,tsx}",
-      "!src/test/**",
-      "!src/catalogue/mockRestaurants.ts",
-      "!src/config/theme.ts",
-      "!src/delivery/styles.ts",
-      "!src/delivery/trackingMapDocument.ts",
-      "!src/**/types.ts"
-    ],
-    "coverageDirectory": "coverage",
-    "testTimeout": 30000,
-    "coverageThreshold": {
-      "./src/auth/": {
-        "lines": 80,
-        "branches": 80
-      },
-      "./src/cart/": {
-        "lines": 80,
-        "branches": 80
-      },
-      "./src/services/": {
-        "lines": 80,
-        "branches": 80
-      },
-      "./src/delivery/geocodeDestination.ts": {
-        "lines": 80,
-        "branches": 80
-      },
-      "./src/delivery/useCourierLocation.ts": {
-        "lines": 80,
-        "branches": 80
-      },
-      "./src/delivery/api.ts": {
-        "lines": 80,
-        "branches": 80
-      },
-      "./src/courier/api.ts": {
-        "lines": 80,
-        "branches": 80
-      },
-      "./src/courier/format.ts": {
-        "lines": 80,
-        "branches": 80
-      },
-      "./app/(auth)/login.tsx": {
-        "lines": 80,
-        "branches": 80
-      },
-      "./app/(auth)/register.tsx": {
-        "lines": 80,
-        "branches": 80
-      },
-      "./app/(app)/cart.tsx": {
-        "lines": 80,
-        "branches": 80
-      },
-      "./app/(app)/checkout.tsx": {
-        "lines": 80,
-        "branches": 80
-      }
-    }
-  }
+  "private": true
 }

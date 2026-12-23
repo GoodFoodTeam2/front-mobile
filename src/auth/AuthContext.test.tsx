@@ -1,4 +1,5 @@
-import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { vi } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import * as SecureStore from 'expo-secure-store';
 import React from 'react';
 import { mockFetch } from '../test/fetch';
@@ -16,14 +17,14 @@ async function mount() {
 
 beforeEach(async () => {
   await SecureStore.deleteItemAsync(SESSION_KEY);
-  jest.clearAllMocks();
+  vi.clearAllMocks();
 });
 
 describe('AuthProvider', () => {
   it('refuse useAuth hors du fournisseur', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    await expect(renderHook(() => useAuth())).rejects.toThrow('AuthProvider');
+    expect(() => renderHook(() => useAuth())).toThrow('AuthProvider');
   });
 
   it('démarre sans session quand rien n’est stocké', async () => {
