@@ -43,9 +43,13 @@ Un compte au rôle `Courier` arrive sur l’espace livreur (`/courier`) après l
 
 ```powershell
 npm run typecheck
+npm run test
+npm run test:coverage
 npx expo install --check
 npx expo export --platform android --platform ios
 ```
+
+`test:coverage` est la commande de la CI : elle échoue sous 80 % de lignes et de branches sur l’authentification, le panier, les services, le suivi de la livraison, la connexion, l’inscription, le panier et la commande.
 
 ## Données de démonstration et intégration
 
