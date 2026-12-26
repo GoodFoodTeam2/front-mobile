@@ -1,0 +1,2 @@
+# plist (via xcode, Expo) : correctif en 5.0.1, mais xcode exige la branche 3.x. À retirer quand Expo la met à jour.
+CVE-2026-124078 exp:2027-03-31
